@@ -141,6 +141,6 @@
     <string name="home_tile_connection_hint">Réseau Wi-Fi</string>
     <string name="home_deezer_not_installed">Deezer est absent. Installe-le pour écouter de la musique.</string>
     <string name="home_photos_not_configured">Aucune galerie autorisée. Active Galerie dans le menu Admin.</string>
-    <string name="home_app_not_allowed">Autorise cette application dans le menu Admin avant de l'utiliser.</string>
+    <string name="home_app_not_allowed">Autorise cette application dans le menu Admin.</string>
 
 </resources>
