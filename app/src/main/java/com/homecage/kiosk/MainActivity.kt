@@ -127,7 +127,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         secondRow.addView(playerTile("⌁", getString(R.string.home_tile_devices), getString(R.string.home_tile_devices_hint)) {
-            openSystemPanel(Settings.Panel.ACTION_BLUETOOTH, Settings.ACTION_BLUETOOTH_SETTINGS)
+            openSystemPanel(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_BLUETOOTH_SETTINGS)
         }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginEnd = dp(7) })
         secondRow.addView(playerTile("⌘", getString(R.string.home_tile_connection), getString(R.string.home_tile_connection_hint)) {
             openSystemPanel(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
