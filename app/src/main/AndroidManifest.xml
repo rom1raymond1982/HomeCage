@@ -3,6 +3,8 @@
 
 
     <queries>
+        <package android:name="deezer.android.app" />
+        <package android:name="com.deezer.android.app" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
