@@ -15,6 +15,12 @@
     <string name="section_quick_call">Quick call</string>
     <string name="section_apps">Apps</string>
     <string name="section_allowed_apps">Allowed apps</string>
+    <string name="section_app_installation">Install an application</string>
+    <string name="app_installation_help">Use the browser to download an APK, then select the downloaded file here. Android will ask you to confirm installation.</string>
+    <string name="button_open_browser_download">Open browser to download Deezer</string>
+    <string name="button_select_apk_install">Select APK file and install</string>
+    <string name="toast_allow_unknown_sources_then_retry">Allow HomeCage to install unknown apps in Android settings, then return and select the APK again.</string>
+    <string name="toast_apk_install_failed">Could not start APK installation</string>
     <string name="section_protection_status">Protection status</string>
     <string name="section_fallback_protection">Protection without Device Owner</string>
     <string name="section_admin_pin">Admin PIN</string>
