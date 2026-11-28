@@ -1007,12 +1007,13 @@ class MainActivity : Activity() {
             1f
         )
 
-    private fun matchWrapParams(top: Int = 0): LinearLayout.LayoutParams =
+    private fun matchWrapParams(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             if (top > 0) topMargin = dp(top)
+            if (bottom > 0) bottomMargin = dp(bottom)
         }
 
     private fun withMargins(view: View, top: Int = 0, bottom: Int = 0): View {
