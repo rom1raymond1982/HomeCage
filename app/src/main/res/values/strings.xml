@@ -126,4 +126,21 @@
     <string name="device_admin_explanation">HomeCage uses device administrator access so the child cannot remove the app without the PIN.</string>
     <string name="toast_kiosk_enable_failed">Could not enable kiosk mode</string>
     <string name="toast_clear_device_owner_failed">Could not disable Device Owner</string>
+
+    <string name="home_player_title">Mon baladeur</string>
+    <string name="home_player_subtitle">Espace musique</string>
+    <string name="home_player_welcome">Qu'est-ce qu'on fait ?</string>
+    <string name="home_player_hint">Choisis une activité</string>
+    <string name="home_tile_music">Musique</string>
+    <string name="home_tile_music_hint">Écouter Deezer</string>
+    <string name="home_tile_photos">Photos</string>
+    <string name="home_tile_photos_hint">Voir les photos</string>
+    <string name="home_tile_devices">Appareils</string>
+    <string name="home_tile_devices_hint">Casque et Bluetooth</string>
+    <string name="home_tile_connection">Connexion</string>
+    <string name="home_tile_connection_hint">Réseau Wi-Fi</string>
+    <string name="home_deezer_not_installed">Deezer n'est pas encore installé.</string>
+    <string name="home_photos_not_configured">Aucune galerie autorisée. Active Galerie dans le menu Admin.</string>
+    <string name="home_app_not_allowed">Cette application doit d'abord être autorisée dans le menu Admin.</string>
+
 </resources>
