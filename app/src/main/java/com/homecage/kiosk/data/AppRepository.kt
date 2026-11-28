@@ -50,6 +50,29 @@ class AppRepository(private val context: Context) {
             )
         }
 
+        // Explicitly include Deezer when its launcher activity is not returned by the generic launcher query.
+        val deezerPackages = listOf("deezer.android.app", "com.deezer.android.app")
+        for (packageName in deezerPackages) {
+            if (byPackage.containsKey(packageName)) continue
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: continue
+            val appInfo = runCatching {
+                packageManager.getApplicationInfo(packageName, 0)
+            }.getOrNull() ?: continue
+            val systemFlags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+            val label = runCatching {
+                packageManager.getApplicationLabel(appInfo).toString()
+            }.getOrDefault(packageName)
+            val icon = runCatching {
+                packageManager.getApplicationIcon(packageName)
+            }.getOrElse { continue }
+            byPackage[packageName] = LaunchableApp(
+                label = label,
+                packageName = packageName,
+                icon = icon,
+                isSystem = (appInfo.flags and systemFlags) != 0
+            )
+        }
+
         val collator = Collator.getInstance(Locale.getDefault())
         return byPackage.values.sortedWith { first, second ->
             val labelResult = collator.compare(first.label, second.label)
