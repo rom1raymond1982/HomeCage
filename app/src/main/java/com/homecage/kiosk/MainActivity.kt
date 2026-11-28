@@ -87,41 +87,155 @@ class MainActivity : Activity() {
         preferences.clearAdminSession()
         refreshApps()
 
-        val allowedPackages = preferences.getAllowedPackages()
-        val allowedApps = launchableApps.filter { it.packageName in allowedPackages }
-        val lockdownEnabled = preferences.isLockdownEnabled()
         val root = homeRoot()
-
         root.addView(kioskHeader(onAdminClick = { showAdminPinDialog() }))
 
-        val scrollView = ScrollView(this).apply {
-            setBackgroundColor(HomeCageColors.Background)
-            clipToPadding = false
-        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(2), dp(18), dp(28))
-        }
-        scrollView.addView(content)
-        root.addView(scrollView, weightParams())
-
-        content.addView(statusStrip(allowedApps.size))
-
-        if (lockdownEnabled) {
-            content.addView(lockdownCard())
-        } else {
-            content.addView(homeSectionTitle(getString(R.string.home_section_allowed_apps)))
-            if (allowedApps.isEmpty()) {
-                content.addView(emptyStateCard(getString(R.string.home_no_allowed_apps)))
-            } else {
-                allowedApps.forEach { app -> content.addView(allowedAppCard(app)) }
-            }
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(12), dp(18), dp(24))
         }
 
+        content.addView(TextView(this).apply {
+            text = getString(R.string.home_player_welcome)
+            textSize = 25f
+            setTextColor(HomeCageColors.TextPrimary)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }, matchWrapParams(bottom = 4))
+        content.addView(TextView(this).apply {
+            text = getString(R.string.home_player_hint)
+            textSize = 14f
+            setTextColor(HomeCageColors.TextSecondary)
+            gravity = Gravity.CENTER
+        }, matchWrapParams(bottom = 22))
+
+        val firstRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        firstRow.addView(playerTile("♫", getString(R.string.home_tile_music), getString(R.string.home_tile_music_hint)) {
+            launchPlayerMusic()
+        }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginEnd = dp(7) })
+        firstRow.addView(playerTile("▧", getString(R.string.home_tile_photos), getString(R.string.home_tile_photos_hint)) {
+            launchPlayerPhotos()
+        }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginStart = dp(7) })
+        content.addView(firstRow, matchWrapParams(bottom = 14))
+
+        val secondRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        secondRow.addView(playerTile("⌁", getString(R.string.home_tile_devices), getString(R.string.home_tile_devices_hint)) {
+            openSystemPanel(Settings.Panel.ACTION_BLUETOOTH, Settings.ACTION_BLUETOOTH_SETTINGS)
+        }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginEnd = dp(7) })
+        secondRow.addView(playerTile("⌘", getString(R.string.home_tile_connection), getString(R.string.home_tile_connection_hint)) {
+            openSystemPanel(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
+        }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginStart = dp(7) })
+        content.addView(secondRow)
+
+        root.addView(content, weightParams())
         setContentView(root)
         enterImmersiveMode()
         applyCurrentPolicies()
         policyManager.startLockTaskIfReady(this)
+    }
+
+    private fun playerTile(
+        symbol: String,
+        title: String,
+        subtitle: String,
+        onClick: () -> Unit
+    ): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        isClickable = true
+        isFocusable = true
+        background = roundedBackground(HomeCageColors.Card, HomeCageColors.Border, radiusDp = 24)
+        setPadding(dp(10), dp(14), dp(10), dp(12))
+        contentDescription = "$title. $subtitle"
+        setOnClickListener { onClick() }
+
+        addView(TextView(this@MainActivity).apply {
+            text = symbol
+            textSize = 42f
+            gravity = Gravity.CENTER
+            setTextColor(HomeCageColors.AccentGreen)
+            typeface = Typeface.DEFAULT_BOLD
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, matchWrapParams(bottom = 8))
+        addView(TextView(this@MainActivity).apply {
+            text = title
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(HomeCageColors.TextPrimary)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }, matchWrapParams(bottom = 4))
+        addView(TextView(this@MainActivity).apply {
+            text = subtitle
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(HomeCageColors.TextSecondary)
+            maxLines = 2
+        })
+    }
+
+    private fun launchPlayerMusic() {
+        val deezer = launchableApps.firstOrNull {
+            it.packageName == "deezer.android.app" ||
+                it.packageName == "com.deezer.android.app" ||
+                it.label.contains("Deezer", ignoreCase = true)
+        }
+        if (deezer == null) {
+            Toast.makeText(this, R.string.home_deezer_not_installed, Toast.LENGTH_LONG).show()
+            return
+        }
+        launchAllowedPlayerApp(deezer)
+    }
+
+    private fun launchPlayerPhotos() {
+        val photosApp = launchableApps.firstOrNull { app ->
+            app.packageName in preferences.getAllowedPackages() &&
+                (app.label.contains("gallery", ignoreCase = true) ||
+                    app.label.contains("photo", ignoreCase = true) ||
+                    app.packageName.contains("gallery", ignoreCase = true) ||
+                    app.packageName.contains("photos", ignoreCase = true))
+        }
+        if (photosApp == null) {
+            Toast.makeText(this, R.string.home_photos_not_configured, Toast.LENGTH_LONG).show()
+            return
+        }
+        launchAllowedPlayerApp(photosApp)
+    }
+
+    private fun launchAllowedPlayerApp(app: LaunchableApp) {
+        if (app.packageName !in preferences.getAllowedPackages()) {
+            Toast.makeText(this, R.string.home_app_not_allowed, Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = packageManager.getLaunchIntentForPackage(app.packageName)
+        if (intent == null) {
+            Toast.makeText(this, getString(R.string.toast_open_failed, app.label), Toast.LENGTH_SHORT).show()
+            return
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }
+            .onFailure {
+                Toast.makeText(this, R.string.toast_launch_blocked, Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun openSystemPanel(panelAction: String, fallbackAction: String) {
+        val panelIntent = Intent(panelAction)
+        val fallbackIntent = Intent(fallbackAction)
+        val opened = runCatching { startActivity(panelIntent) }.isSuccess
+        if (!opened) {
+            runCatching { startActivity(fallbackIntent) }
+                .onFailure {
+                    Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
+                }
+        }
     }
 
     private fun showAdminPinDialog() {
@@ -529,7 +643,7 @@ class MainActivity : Activity() {
             maxLines = 1
         }
         val subtitle = TextView(this).apply {
-            text = getString(R.string.home_safe_mode_armed)
+            text = getString(R.string.home_player_subtitle)
             textSize = 13f
             setTextColor(HomeCageColors.AccentGreen)
             maxLines = 1
