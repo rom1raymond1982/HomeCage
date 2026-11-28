@@ -66,7 +66,9 @@ class MainActivity : Activity() {
         if (::policyManager.isInitialized) {
             refreshApps()
             applyCurrentPolicies()
-            policyManager.startLockTaskIfReady(this)
+            if (!preferences.isAdminSessionUnlocked()) {
+                policyManager.startLockTaskIfReady(this)
+            }
         }
     }
 
@@ -370,6 +372,7 @@ class MainActivity : Activity() {
 
     private fun selectApkFile() {
         preferences.markAdminSessionUnlocked()
+        policyManager.pauseKioskForAdmin(this)
         if (!packageManager.canRequestPackageInstalls()) {
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
