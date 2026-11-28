@@ -54,7 +54,7 @@ class AppRepository(private val context: Context) {
         val deezerPackages = listOf("deezer.android.app", "com.deezer.android.app")
         for (packageName in deezerPackages) {
             if (byPackage.containsKey(packageName)) continue
-            val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: continue
+            packageManager.getLaunchIntentForPackage(packageName) ?: continue
             val appInfo = runCatching {
                 packageManager.getApplicationInfo(packageName, 0)
             }.getOrNull() ?: continue
@@ -64,7 +64,7 @@ class AppRepository(private val context: Context) {
             }.getOrDefault(packageName)
             val icon = runCatching {
                 packageManager.getApplicationIcon(packageName)
-            }.getOrElse { continue }
+            }.getOrNull() ?: continue
             byPackage[packageName] = LaunchableApp(
                 label = label,
                 packageName = packageName,
