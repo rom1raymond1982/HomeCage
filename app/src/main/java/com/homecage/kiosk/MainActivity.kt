@@ -204,7 +204,7 @@ class MainActivity : Activity() {
         isClickable = true
         isFocusable = true
         background = roundedBackground(tileColor, HomeCageColors.Border, radiusDp = 24)
-        setPadding(dp(10), dp(if (compact) 6 else 14), dp(10), dp(if (compact) 6 else 12))
+        setPadding(dp(10), dp(if (compact) 0 else 14), dp(10), dp(if (compact) 4 else 12))
         contentDescription = "$title. $subtitle"
         setOnClickListener { onClick() }
 
@@ -218,7 +218,7 @@ class MainActivity : Activity() {
         }, matchWrapParams(bottom = if (compact) 2 else 8))
         addView(TextView(this@MainActivity).apply {
             text = title
-            textSize = if (compact) 16f else 19f
+            textSize = 19f
             gravity = Gravity.CENTER
             setTextColor(HomeCageColors.TextPrimary)
             typeface = Typeface.DEFAULT_BOLD
@@ -226,7 +226,7 @@ class MainActivity : Activity() {
         }, matchWrapParams(bottom = if (compact) 1 else 4))
         addView(TextView(this@MainActivity).apply {
             text = subtitle
-            textSize = if (compact) 10f else 12f
+            textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(HomeCageColors.TextSecondary)
             maxLines = 2
@@ -687,11 +687,11 @@ class MainActivity : Activity() {
         }
         val clockColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
         val clock = TextView(this).apply {
             textSize = 30f
-            gravity = Gravity.CENTER
+            gravity = Gravity.START
             setTextColor(HomeCageColors.TextPrimary)
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
@@ -710,7 +710,8 @@ class MainActivity : Activity() {
 
         clockColumn.addView(clock)
         clockColumn.addView(date)
-        layout.addView(clockColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        layout.addView(clockColumn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        layout.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         layout.addView(adminPillButton(onAdminClick))
         return layout
     }
