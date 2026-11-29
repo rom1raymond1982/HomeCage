@@ -604,7 +604,7 @@ class MainActivity : Activity() {
 
     private fun webWhitelistSection(): View {
         val domains = preferences.getAllowedWebDomains()
-            .mapNotNull(WebDomainPolicy::normalizeDomain)
+            .mapNotNull { WebDomainPolicy.normalizeDomain(it) }
             .toMutableSet()
         val domainList = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
