@@ -166,7 +166,7 @@ class MainActivity : Activity() {
             playerTile("◎", getString(R.string.home_tile_internet), getString(R.string.home_tile_internet_hint), HomeCageColors.TileButter) {
                 Toast.makeText(this, R.string.home_internet_coming_soon, Toast.LENGTH_LONG).show()
             },
-            LinearLayout.LayoutParams(0, dp(132), 1f).apply {
+            LinearLayout.LayoutParams(0, dp(108), 1f).apply {
                 marginStart = dp(7)
                 marginEnd = dp(7)
             }
@@ -673,19 +673,30 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(22), dp(18), dp(12))
             setBackgroundColor(HomeCageColors.Background)
         }
+        val clockColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val clock = TextView(this).apply {
             textSize = 30f
             setTextColor(HomeCageColors.TextPrimary)
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
-            gravity = Gravity.CENTER_VERTICAL
+        }
+        val date = TextView(this).apply {
+            textSize = 13f
+            setTextColor(HomeCageColors.TextSecondary)
+            maxLines = 1
         }
         clockView = clock
         clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        date.text = SimpleDateFormat("dd/MM/yy", Locale.getDefault()).format(Date())
         clockHandler.removeCallbacks(clockTick)
         clockHandler.post(clockTick)
 
-        layout.addView(clock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        clockColumn.addView(clock)
+        clockColumn.addView(date)
+        layout.addView(clockColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         layout.addView(adminPillButton(onAdminClick))
         return layout
     }
