@@ -10,6 +10,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
@@ -36,6 +38,9 @@ import com.homecage.kiosk.data.LaunchableApp
 import com.homecage.kiosk.locale.AppLocaleManager
 import com.homecage.kiosk.protection.KioskAccessibilityService
 import com.homecage.kiosk.ui.HomeCageColors
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
@@ -45,6 +50,14 @@ class MainActivity : Activity() {
     private var launchableApps: List<LaunchableApp> = emptyList()
     private var currentScreen = Screen.LAUNCHER
     private var pinWorkInFlight = false
+    private val clockHandler = Handler(Looper.getMainLooper())
+    private var clockView: TextView? = null
+    private val clockTick = object : Runnable {
+        override fun run() {
+            clockView?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            clockHandler.postDelayed(this, 1000)
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleManager.wrap(newBase))
@@ -70,6 +83,11 @@ class MainActivity : Activity() {
                 policyManager.startLockTaskIfReady(this)
             }
         }
+    }
+
+    override fun onStop() {
+        clockHandler.removeCallbacks(clockTick)
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -134,7 +152,22 @@ class MainActivity : Activity() {
         secondRow.addView(playerTile("⌘", getString(R.string.home_tile_connection), getString(R.string.home_tile_connection_hint), HomeCageColors.TileSky) {
             openSystemPanel(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
         }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginStart = dp(7) })
-        content.addView(secondRow)
+        content.addView(secondRow, matchWrapParams(bottom = 14))
+
+        val thirdRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        thirdRow.addView(
+            playerTile("◎", getString(R.string.home_tile_internet), getString(R.string.home_tile_internet_hint), HomeCageColors.TileButter) {
+                Toast.makeText(this, R.string.home_internet_coming_soon, Toast.LENGTH_LONG).show()
+            },
+            LinearLayout.LayoutParams(0, dp(132), 1f).apply {
+                marginStart = dp(7)
+                marginEnd = dp(7)
+            }
+        )
+        content.addView(thirdRow)
 
         root.addView(content, weightParams())
         setContentView(root)
@@ -636,27 +669,19 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(22), dp(18), dp(12))
             setBackgroundColor(HomeCageColors.Background)
         }
-        val titleColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        val title = TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 32f
+        val clock = TextView(this).apply {
+            textSize = 30f
             setTextColor(HomeCageColors.TextPrimary)
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val subtitle = TextView(this).apply {
-            text = getString(R.string.home_player_subtitle)
-            textSize = 13f
-            setTextColor(HomeCageColors.AccentGreen)
-            maxLines = 1
-            setPadding(0, dp(2), 0, 0)
-        }
-        titleColumn.addView(title)
-        titleColumn.addView(subtitle)
+        clockView = clock
+        clock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        clockHandler.removeCallbacks(clockTick)
+        clockHandler.post(clockTick)
 
-        layout.addView(titleColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        layout.addView(clock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         layout.addView(adminPillButton(onAdminClick))
         return layout
     }
