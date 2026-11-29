@@ -28,6 +28,40 @@ class KioskPreferences(private val context: Context) {
             .apply()
     }
 
+    fun getAllowedWebDomains(): Set<String> =
+        preferences.getStringSet(KEY_ALLOWED_WEB_DOMAINS, emptySet()).orEmpty().toSet()
+
+    fun setAllowedWebDomains(domains: Set<String>) {
+        preferences.edit()
+            .putStringSet(KEY_ALLOWED_WEB_DOMAINS, domains.toSet())
+            .apply()
+    }
+
+    fun isInternetPinConfigured(): Boolean =
+        preferences.contains(KEY_INTERNET_PIN_HASH) &&
+            preferences.contains(KEY_INTERNET_PIN_SALT)
+
+    fun verifyInternetPin(pin: String): Boolean {
+        val salt = preferences.getString(KEY_INTERNET_PIN_SALT, null) ?: return false
+        val expectedHash = preferences.getString(KEY_INTERNET_PIN_HASH, null) ?: return false
+        return constantTimeEquals(expectedHash, hashPin(pin, salt))
+    }
+
+    fun setInternetPin(pin: String) {
+        require(pin.length in 4..12) { "PIN length must be between 4 and 12 digits" }
+        require(pin.all { it.isDigit() }) { "PIN must contain only digits" }
+
+        val saltBytes = ByteArray(16)
+        random.nextBytes(saltBytes)
+        val salt = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
+        val hash = hashPin(pin, salt)
+
+        preferences.edit()
+            .putString(KEY_INTERNET_PIN_SALT, salt)
+            .putString(KEY_INTERNET_PIN_HASH, hash)
+            .apply()
+    }
+
     fun getAppLanguageTag(): String =
         AppLocaleManager.getSelectedLanguageTag(context)
 
@@ -107,6 +141,9 @@ class KioskPreferences(private val context: Context) {
 
     private companion object {
         const val KEY_ALLOWED_PACKAGES = "allowed_packages"
+        const val KEY_ALLOWED_WEB_DOMAINS = "allowed_web_domains"
+        const val KEY_INTERNET_PIN_SALT = "internet_pin_salt"
+        const val KEY_INTERNET_PIN_HASH = "internet_pin_hash"
         const val KEY_PIN_SALT = "pin_salt"
         const val KEY_PIN_HASH = "pin_hash"
         const val KEY_IS_DEFAULT_PIN = "is_default_pin"
