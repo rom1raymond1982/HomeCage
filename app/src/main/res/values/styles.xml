@@ -3,9 +3,9 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
-        <item name="android:colorAccent">#2563EB</item>
-        <item name="android:navigationBarColor">#0F172A</item>
-        <item name="android:statusBarColor">#0F172A</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#6DAD91</item>
+        <item name="android:navigationBarColor">#FFF9F3</item>
+        <item name="android:statusBarColor">#FFF9F3</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
