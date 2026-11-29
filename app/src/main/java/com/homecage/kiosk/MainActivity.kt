@@ -116,10 +116,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        firstRow.addView(playerTile("♫", getString(R.string.home_tile_music), getString(R.string.home_tile_music_hint)) {
+        firstRow.addView(playerTile("♫", getString(R.string.home_tile_music), getString(R.string.home_tile_music_hint), HomeCageColors.TileMint) {
             launchPlayerMusic()
         }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginEnd = dp(7) })
-        firstRow.addView(playerTile("▧", getString(R.string.home_tile_photos), getString(R.string.home_tile_photos_hint)) {
+        firstRow.addView(playerTile("▧", getString(R.string.home_tile_photos), getString(R.string.home_tile_photos_hint), HomeCageColors.TileLavender) {
             launchPlayerPhotos()
         }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginStart = dp(7) })
         content.addView(firstRow, matchWrapParams(bottom = 14))
@@ -128,10 +128,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        secondRow.addView(playerTile("⌁", getString(R.string.home_tile_devices), getString(R.string.home_tile_devices_hint)) {
+        secondRow.addView(playerTile("⌁", getString(R.string.home_tile_devices), getString(R.string.home_tile_devices_hint), HomeCageColors.TilePeach) {
             openSystemPanel(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_BLUETOOTH_SETTINGS)
         }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginEnd = dp(7) })
-        secondRow.addView(playerTile("⌘", getString(R.string.home_tile_connection), getString(R.string.home_tile_connection_hint)) {
+        secondRow.addView(playerTile("⌘", getString(R.string.home_tile_connection), getString(R.string.home_tile_connection_hint), HomeCageColors.TileSky) {
             openSystemPanel(Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
         }, LinearLayout.LayoutParams(0, dp(164), 1f).apply { marginStart = dp(7) })
         content.addView(secondRow)
@@ -147,13 +147,14 @@ class MainActivity : Activity() {
         symbol: String,
         title: String,
         subtitle: String,
+        tileColor: Int,
         onClick: () -> Unit
     ): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
-        background = roundedBackground(HomeCageColors.Card, HomeCageColors.Border, radiusDp = 24)
+        background = roundedBackground(tileColor, HomeCageColors.Border, radiusDp = 24)
         setPadding(dp(10), dp(14), dp(10), dp(12))
         contentDescription = "$title. $subtitle"
         setOnClickListener { onClick() }
@@ -1070,10 +1071,10 @@ class MainActivity : Activity() {
     private companion object {
         const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
         const val STATUS_SEPARATOR = "\u00b7"
-        val COLOR_BACKGROUND: Int = Color.rgb(248, 250, 252)
-        val COLOR_SURFACE: Int = Color.WHITE
-        val COLOR_TEXT: Int = Color.rgb(15, 23, 42)
-        val COLOR_MUTED: Int = Color.rgb(71, 85, 105)
-        val COLOR_BORDER: Int = Color.rgb(226, 232, 240)
+        val COLOR_BACKGROUND: Int = Color.rgb(255, 249, 243)
+        val COLOR_SURFACE: Int = Color.rgb(255, 255, 255)
+        val COLOR_TEXT: Int = Color.rgb(38, 50, 56)
+        val COLOR_MUTED: Int = Color.rgb(102, 116, 122)
+        val COLOR_BORDER: Int = Color.rgb(228, 232, 229)
     }
 }
