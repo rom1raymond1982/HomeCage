@@ -75,6 +75,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (clockView != null) {
+            clockHandler.removeCallbacks(clockTick)
+            clockHandler.post(clockTick)
+        }
         enterImmersiveMode()
         if (::policyManager.isInitialized) {
             refreshApps()
