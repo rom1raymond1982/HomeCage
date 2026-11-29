@@ -163,7 +163,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         thirdRow.addView(
-            playerTile("◎", getString(R.string.home_tile_internet), getString(R.string.home_tile_internet_hint), HomeCageColors.TileButter) {
+            playerTile(
+                "◎",
+                getString(R.string.home_tile_internet),
+                getString(R.string.home_tile_internet_hint),
+                HomeCageColors.TileButter,
+                compact = true
+            ) {
                 Toast.makeText(this, R.string.home_internet_coming_soon, Toast.LENGTH_LONG).show()
             },
             LinearLayout.LayoutParams(0, dp(108), 1f).apply {
@@ -190,6 +196,7 @@ class MainActivity : Activity() {
         title: String,
         subtitle: String,
         tileColor: Int,
+        compact: Boolean = false,
         onClick: () -> Unit
     ): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -197,29 +204,29 @@ class MainActivity : Activity() {
         isClickable = true
         isFocusable = true
         background = roundedBackground(tileColor, HomeCageColors.Border, radiusDp = 24)
-        setPadding(dp(10), dp(14), dp(10), dp(12))
+        setPadding(dp(10), dp(if (compact) 6 else 14), dp(10), dp(if (compact) 6 else 12))
         contentDescription = "$title. $subtitle"
         setOnClickListener { onClick() }
 
         addView(TextView(this@MainActivity).apply {
             text = symbol
-            textSize = 42f
+            textSize = if (compact) 30f else 42f
             gravity = Gravity.CENTER
             setTextColor(HomeCageColors.AccentGreen)
             typeface = Typeface.DEFAULT_BOLD
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, matchWrapParams(bottom = 8))
+        }, matchWrapParams(bottom = if (compact) 2 else 8))
         addView(TextView(this@MainActivity).apply {
             text = title
-            textSize = 19f
+            textSize = if (compact) 16f else 19f
             gravity = Gravity.CENTER
             setTextColor(HomeCageColors.TextPrimary)
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
-        }, matchWrapParams(bottom = 4))
+        }, matchWrapParams(bottom = if (compact) 1 else 4))
         addView(TextView(this@MainActivity).apply {
             text = subtitle
-            textSize = 12f
+            textSize = if (compact) 10f else 12f
             gravity = Gravity.CENTER
             setTextColor(HomeCageColors.TextSecondary)
             maxLines = 2
@@ -680,16 +687,18 @@ class MainActivity : Activity() {
         }
         val clockColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
         }
         val clock = TextView(this).apply {
             textSize = 30f
+            gravity = Gravity.CENTER
             setTextColor(HomeCageColors.TextPrimary)
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
         }
         val date = TextView(this).apply {
             textSize = 13f
+            gravity = Gravity.CENTER
             setTextColor(HomeCageColors.TextSecondary)
             maxLines = 1
         }
