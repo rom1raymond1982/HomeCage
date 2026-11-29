@@ -319,7 +319,6 @@ class MainActivity : Activity() {
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
         content.addView(pinSection())
-        content.addView(adminInstallerSection())
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
 
         if (launchableApps.isEmpty()) {
@@ -342,80 +341,6 @@ class MainActivity : Activity() {
         enterImmersiveMode()
     }
 
-
-    private fun adminInstallerSection(): View {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(infoText(getString(R.string.app_installation_help)))
-            addView(adminActionButton(getString(R.string.button_open_browser_download)) {
-                openApkDownloadPage()
-            }, matchWrapParams(top = 8))
-            addView(adminActionButton(getString(R.string.button_select_apk_install)) {
-                selectApkFile()
-            }, matchWrapParams(top = 8))
-        }
-        return section(getString(R.string.section_app_installation), container)
-    }
-
-    private fun openApkDownloadPage() {
-        preferences.markAdminSessionUnlocked()
-        policyManager.pauseKioskForAdmin(this)
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://www.apkmirror.com/?post_type=app_release&searchtype=apk&s=deezer")
-        )
-        runCatching { startActivity(intent) }
-            .onFailure {
-                Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
-            }
-    }
-
-    private fun selectApkFile() {
-        preferences.markAdminSessionUnlocked()
-        policyManager.pauseKioskForAdmin(this)
-        if (!packageManager.canRequestPackageInstalls()) {
-            val settingsIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:$packageName")
-            )
-            runCatching { startActivity(settingsIntent) }
-                .onFailure {
-                    Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
-                }
-            Toast.makeText(this, R.string.toast_allow_unknown_sources_then_retry, Toast.LENGTH_LONG).show()
-            return
-        }
-
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/vnd.android.package-archive"
-        }
-        runCatching { startActivityForResult(intent, REQUEST_SELECT_APK) }
-            .onFailure {
-                Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
-            }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_SELECT_APK || resultCode != RESULT_OK) return
-        val apkUri = data?.data ?: return
-        if (!packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(this, R.string.toast_allow_unknown_sources_then_retry, Toast.LENGTH_LONG).show()
-            return
-        }
-
-        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-            setDataAndType(apkUri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            putExtra(Intent.EXTRA_RETURN_RESULT, true)
-        }
-        runCatching { startActivity(installIntent) }
-            .onFailure {
-                Toast.makeText(this, R.string.toast_apk_install_failed, Toast.LENGTH_LONG).show()
-            }
-    }
 
     private fun confirmRemoval() {
         AlertDialog.Builder(this)
@@ -1144,7 +1069,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
-        const val REQUEST_SELECT_APK = 4107
         const val STATUS_SEPARATOR = "\u00b7"
         val COLOR_BACKGROUND: Int = Color.rgb(248, 250, 252)
         val COLOR_SURFACE: Int = Color.WHITE
