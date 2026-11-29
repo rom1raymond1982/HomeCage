@@ -565,7 +565,8 @@ class MainActivity : Activity() {
 
     private fun internetPinSection(): View {
         val newPin = pinInput("Nouveau PIN Internet (4 à 12 chiffres)")
-        val button = adminActionButton(
+        lateinit var button: Button
+        button = adminActionButton(
             if (preferences.isInternetPinConfigured()) "Modifier le PIN Internet" else "Définir le PIN Internet"
         ) {
             val pin = newPin.text.toString()
