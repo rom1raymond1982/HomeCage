@@ -173,7 +173,12 @@ class MainActivity : Activity() {
         )
         content.addView(thirdRow)
 
-        root.addView(content, weightParams())
+        val launcherScroll = ScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        launcherScroll.addView(content)
+        root.addView(launcherScroll, weightParams())
         setContentView(root)
         enterImmersiveMode()
         applyCurrentPolicies()
