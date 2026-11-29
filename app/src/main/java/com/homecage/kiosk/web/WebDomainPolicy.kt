@@ -1,6 +1,6 @@
 package com.homecage.kiosk.web
 
-import android.net.Uri
+import java.net.URI
 import java.net.IDN
 import java.util.Locale
 
@@ -33,9 +33,9 @@ object WebDomainPolicy {
     }
 
     fun isAllowedUrl(rawUrl: String, allowedDomains: Set<String>): Boolean {
-        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+        val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return false
         if (!uri.scheme.equals("https", ignoreCase = true)) return false
-        if (!uri.userInfo.isNullOrEmpty()) return false
+        if (!uri.rawUserInfo.isNullOrEmpty()) return false
         if (uri.port != -1 && uri.port != 443) return false
 
         val host = uri.host?.let { normalizeDomain(it) } ?: return false
