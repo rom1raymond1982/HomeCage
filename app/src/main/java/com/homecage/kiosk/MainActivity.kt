@@ -38,6 +38,8 @@ import com.homecage.kiosk.data.LaunchableApp
 import com.homecage.kiosk.locale.AppLocaleManager
 import com.homecage.kiosk.protection.KioskAccessibilityService
 import com.homecage.kiosk.ui.HomeCageColors
+import com.homecage.kiosk.web.InternetBrowserActivity
+import com.homecage.kiosk.web.WebDomainPolicy
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -170,7 +172,7 @@ class MainActivity : Activity() {
                 HomeCageColors.TileButter,
                 compact = true
             ) {
-                Toast.makeText(this, R.string.home_internet_coming_soon, Toast.LENGTH_LONG).show()
+                requestInternetAccess()
             },
             LinearLayout.LayoutParams(0, dp(108), 1f).apply {
                 marginStart = dp(7)
@@ -369,6 +371,8 @@ class MainActivity : Activity() {
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
         content.addView(pinSection())
+        content.addView(internetPinSection())
+        content.addView(webWhitelistSection())
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
 
         if (launchableApps.isEmpty()) {
@@ -557,6 +561,162 @@ class MainActivity : Activity() {
             addView(button, matchWrapParams(top = 12))
         }
         return section(getString(R.string.section_admin_pin), container)
+    }
+
+    private fun internetPinSection(): View {
+        val newPin = pinInput("Nouveau PIN Internet (4 à 12 chiffres)")
+        val button = adminActionButton(
+            if (preferences.isInternetPinConfigured()) "Modifier le PIN Internet" else "Définir le PIN Internet"
+        ) {
+            val pin = newPin.text.toString()
+            if (pin.length !in 4..12 || pin.any { !it.isDigit() }) {
+                newPin.error = getString(R.string.error_enter_4_12_digits)
+            } else if (!pinWorkInFlight) {
+                pinWorkInFlight = true
+                button.isEnabled = false
+                newPin.isEnabled = false
+                Thread {
+                    val result = runCatching { preferences.setInternetPin(pin) }
+                    runOnUiThread {
+                        pinWorkInFlight = false
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        button.isEnabled = true
+                        newPin.isEnabled = true
+                        if (result.isSuccess) {
+                            newPin.text.clear()
+                            Toast.makeText(this, "PIN Internet enregistré.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this, "Impossible d'enregistrer le PIN Internet.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText("Le PIN Internet est indépendant du PIN Admin. Il doit être défini ici avant le premier accès au navigateur."))
+            addView(newPin, matchWrapParams(top = 8))
+            addView(button, matchWrapParams(top = 8))
+        }
+        return section("Accès Internet", container)
+    }
+
+    private fun webWhitelistSection(): View {
+        val domains = preferences.getAllowedWebDomains()
+            .mapNotNull(WebDomainPolicy::normalizeDomain)
+            .toMutableSet()
+        val domainList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val input = textInput("exemple.fr").apply {
+            hint = "exemple.fr (sans https:// ni chemin)"
+        }
+
+        fun renderDomains() {
+            domainList.removeAllViews()
+            if (domains.isEmpty()) {
+                domainList.addView(infoText("Aucun site autorisé : tout accès Internet reste bloqué."))
+                return
+            }
+            domains.sorted().forEach { domain ->
+                val row = rowContainer()
+                val name = TextView(this).apply {
+                    text = domain
+                    textSize = 15f
+                    setTextColor(COLOR_TEXT)
+                }
+                val remove = Button(this).apply {
+                    text = "Supprimer"
+                    setAllCaps(false)
+                    setOnClickListener {
+                        domains.remove(domain)
+                        preferences.setAllowedWebDomains(domains)
+                        renderDomains()
+                    }
+                }
+                row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(remove)
+                domainList.addView(row)
+            }
+        }
+
+        val add = adminActionButton("Ajouter ce domaine") {
+            val domain = WebDomainPolicy.normalizeDomain(input.text.toString())
+            if (domain == null) {
+                input.error = "Saisis un nom de domaine valide, par exemple wikipedia.org"
+            } else {
+                domains.add(domain)
+                preferences.setAllowedWebDomains(domains)
+                input.text.clear()
+                renderDomains()
+                Toast.makeText(this, "Domaine ajouté.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText("Un domaine autorise aussi ses sous-domaines. Exemple : wikipedia.org autorise fr.wikipedia.org, mais pas wikipedia.org.exemple.com. Seuls les sites HTTPS sont acceptés."))
+            addView(input, matchWrapParams(top = 8))
+            addView(add, matchWrapParams(top = 6, bottom = 8))
+            addView(domainList)
+        }
+        renderDomains()
+        return section("Liste blanche des sites", container)
+    }
+
+    private fun requestInternetAccess() {
+        if (!preferences.isInternetPinConfigured()) {
+            Toast.makeText(this, "Définis d'abord un PIN Internet dans le menu Admin.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val input = pinInput("PIN Internet")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Accès Internet")
+            .setView(paddedDialogView(input))
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_open, null)
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnShowListener {
+            val openButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            openButton.isEnabled = false
+            input.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    openButton.isEnabled = (s?.length ?: 0) in 4..12
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+            openButton.setOnClickListener {
+                openButton.isEnabled = false
+                input.isEnabled = false
+                verifyInternetPinInBackground(input.text.toString()) { valid ->
+                    if (!dialog.isShowing) return@verifyInternetPinInBackground
+                    input.isEnabled = true
+                    openButton.isEnabled = input.text.length in 4..12
+                    if (valid) {
+                        dialog.dismiss()
+                        startActivity(Intent(this, InternetBrowserActivity::class.java))
+                    } else {
+                        input.error = getString(R.string.error_wrong_pin)
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun verifyInternetPinInBackground(pin: String, onComplete: (Boolean) -> Unit) {
+        if (pinWorkInFlight) return
+        pinWorkInFlight = true
+        Thread {
+            val valid = runCatching { preferences.verifyInternetPin(pin) }.getOrDefault(false)
+            runOnUiThread {
+                pinWorkInFlight = false
+                if (!isFinishing && !isDestroyed) onComplete(valid)
+            }
+        }.start()
     }
 
     private fun verifyAdminPinInBackground(
