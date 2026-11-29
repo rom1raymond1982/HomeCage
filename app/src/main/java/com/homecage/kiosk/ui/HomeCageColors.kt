@@ -17,4 +17,5 @@ object HomeCageColors {
     val TileLavender: Int = Color.parseColor("#F0EAFE")
     val TilePeach: Int = Color.parseColor("#FFF0E5")
     val TileSky: Int = Color.parseColor("#E8F2FF")
+    val TileButter: Int = Color.parseColor("#FFF7D6")
 }
