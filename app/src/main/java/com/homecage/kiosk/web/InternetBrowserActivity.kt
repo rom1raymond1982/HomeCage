@@ -20,21 +20,33 @@ import java.io.ByteArrayInputStream
 class InternetBrowserActivity : Activity() {
 
     private val preferences by lazy { KioskPreferences(this) }
+    private var browserWebView: WebView? = null
+    private var addressInput: EditText? = null
+    private var restoreScrollY = 0
+    private var restoringSavedPage = false
 
     private fun allowedDomains(): Set<String> = preferences.getAllowedWebDomains()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val addressInput = EditText(this).apply {
+        val savedUrl = preferences.getLastBrowserUrl()
+        restoreScrollY = preferences.getLastBrowserScrollY()
+        restoringSavedPage = !savedUrl.isNullOrBlank() &&
+            WebDomainPolicy.isAllowedUrl(savedUrl, allowedDomains())
+
+        val addressField = EditText(this).apply {
             hint = "Adresse du site"
             setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
+            if (restoringSavedPage) setText(savedUrl)
         }
+        addressInput = addressField
 
         val webView = WebView(this).apply {
+            browserWebView = this
             settings.apply {
                 javaScriptEnabled = false
                 javaScriptCanOpenWindowsAutomatically = false
@@ -50,10 +62,7 @@ class InternetBrowserActivity : Activity() {
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: android.os.Message?
-                ): Boolean {
-                    // Do not create pop-up or secondary browser windows.
-                    return false
-                }
+                ): Boolean = false
             }
 
             setDownloadListener { _, _, _, _, _ ->
@@ -88,8 +97,6 @@ class InternetBrowserActivity : Activity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    // Never hand unsupported schemes (intent:, mailto:, tel:, etc.)
-                    // to Android or another installed application.
                     return !allowed
                 }
 
@@ -100,15 +107,12 @@ class InternetBrowserActivity : Activity() {
                     val url = request.url.toString()
                     val scheme = request.url.scheme?.lowercase()
 
-                    // Non-network subresources such as data: and blob: remain local to WebView.
                     if (scheme != "http" && scheme != "https") return null
 
                     if (WebDomainPolicy.isAllowedUrl(url, allowedDomains())) {
                         return null
                     }
 
-                    // Also checks redirected/main-frame HTTP(S) requests where WebView
-                    // invokes this callback, not just images, scripts and stylesheets.
                     return WebResourceResponse(
                         "text/plain",
                         "UTF-8",
@@ -119,12 +123,25 @@ class InternetBrowserActivity : Activity() {
                     )
                 }
 
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    addressInput?.setText(url)
+                    preferences.setLastBrowserUrl(url)
+
+                    if (restoringSavedPage) {
+                        val y = restoreScrollY
+                        restoringSavedPage = false
+                        view.post { view.scrollTo(0, y) }
+                    } else {
+                        preferences.setLastBrowserScrollY(0)
+                    }
+                }
+
                 override fun onReceivedSslError(
                     view: WebView,
                     handler: SslErrorHandler,
                     error: android.net.http.SslError
                 ) {
-                    // Never let the user bypass an invalid or untrusted certificate.
                     handler.cancel()
                     Toast.makeText(
                         this@InternetBrowserActivity,
@@ -136,7 +153,7 @@ class InternetBrowserActivity : Activity() {
         }
 
         fun navigate() {
-            var address = addressInput.text.toString().trim()
+            var address = addressField.text.toString().trim()
             if (address.isBlank()) return
             if (!address.contains("://")) address = "https://$address"
 
@@ -151,6 +168,9 @@ class InternetBrowserActivity : Activity() {
                 return
             }
 
+            restoringSavedPage = false
+            restoreScrollY = 0
+            preferences.setLastBrowserScrollY(0)
             webView.loadUrl(uri.toString())
         }
 
@@ -159,7 +179,7 @@ class InternetBrowserActivity : Activity() {
             setOnClickListener { navigate() }
         }
 
-        addressInput.setOnEditorActionListener { _, actionId, _ ->
+        addressField.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) {
                 navigate()
                 true
@@ -172,7 +192,7 @@ class InternetBrowserActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(8, 4, 8, 4)
-            addView(addressInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(addressField, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(goButton)
         }
 
@@ -190,5 +210,27 @@ class InternetBrowserActivity : Activity() {
         }
 
         setContentView(root)
+
+        if (restoringSavedPage && !savedUrl.isNullOrBlank()) {
+            webView.loadUrl(savedUrl)
+        }
+    }
+
+    override fun onPause() {
+        browserWebView?.let { view ->
+            view.url?.let { url ->
+                if (WebDomainPolicy.isAllowedUrl(url, allowedDomains())) {
+                    preferences.setLastBrowserUrl(url)
+                    preferences.setLastBrowserScrollY(view.scrollY)
+                }
+            }
+        }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        browserWebView = null
+        addressInput = null
+        super.onDestroy()
     }
 }
