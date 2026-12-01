@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -12,6 +13,10 @@ import android.widget.LinearLayout
 import android.widget.Toast
 
 class InternetBrowserActivity : Activity() {
+
+    // Temporary test list. This will move to parent-managed preferences in Admin.
+    private val allowedDomainsForTest = setOf("example.com", "wikipedia.org")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -25,7 +30,25 @@ class InternetBrowserActivity : Activity() {
         }
 
         val webView = WebView(this).apply {
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    if (!request.isForMainFrame) return false
+
+                    val url = request.url.toString()
+                    val allowed = WebDomainPolicy.isAllowedUrl(url, allowedDomainsForTest)
+                    if (!allowed) {
+                        Toast.makeText(
+                            this@InternetBrowserActivity,
+                            "Site bloqué : domaine non autorisé",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    return !allowed
+                }
+            }
         }
 
         fun navigate() {
@@ -36,6 +59,11 @@ class InternetBrowserActivity : Activity() {
             val uri = runCatching { android.net.Uri.parse(address) }.getOrNull()
             if (uri == null || uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) {
                 Toast.makeText(this, "Adresse invalide", Toast.LENGTH_SHORT).show()
+                return
+            }
+
+            if (!WebDomainPolicy.isAllowedUrl(uri.toString(), allowedDomainsForTest)) {
+                Toast.makeText(this, "Site bloqué : domaine non autorisé", Toast.LENGTH_SHORT).show()
                 return
             }
 
