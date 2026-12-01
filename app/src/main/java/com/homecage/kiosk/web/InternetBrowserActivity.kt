@@ -14,12 +14,14 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import com.homecage.kiosk.data.KioskPreferences
 import java.io.ByteArrayInputStream
 
 class InternetBrowserActivity : Activity() {
 
-    // Temporary test list. This will move to parent-managed preferences in Admin.
-    private val allowedDomainsForTest = setOf("example.com", "wikipedia.org")
+    private val preferences by lazy { KioskPreferences(this) }
+
+    private fun allowedDomains(): Set<String> = preferences.getAllowedWebDomains()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,7 +32,6 @@ class InternetBrowserActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
-            setText("https://example.com")
         }
 
         val webView = WebView(this).apply {
@@ -73,7 +74,7 @@ class InternetBrowserActivity : Activity() {
                     val url = request.url.toString()
                     val scheme = request.url.scheme?.lowercase()
                     val allowed = scheme in listOf("http", "https") &&
-                        WebDomainPolicy.isAllowedUrl(url, allowedDomainsForTest)
+                        WebDomainPolicy.isAllowedUrl(url, allowedDomains())
 
                     if (!allowed) {
                         val message = if (scheme == "http" || scheme == "https") {
@@ -102,7 +103,7 @@ class InternetBrowserActivity : Activity() {
                     // Non-network subresources such as data: and blob: remain local to WebView.
                     if (scheme != "http" && scheme != "https") return null
 
-                    if (WebDomainPolicy.isAllowedUrl(url, allowedDomainsForTest)) {
+                    if (WebDomainPolicy.isAllowedUrl(url, allowedDomains())) {
                         return null
                     }
 
@@ -145,7 +146,7 @@ class InternetBrowserActivity : Activity() {
                 return
             }
 
-            if (!WebDomainPolicy.isAllowedUrl(uri.toString(), allowedDomainsForTest)) {
+            if (!WebDomainPolicy.isAllowedUrl(uri.toString(), allowedDomains())) {
                 Toast.makeText(this, "Site bloqué : domaine non autorisé", Toast.LENGTH_SHORT).show()
                 return
             }
@@ -189,6 +190,5 @@ class InternetBrowserActivity : Activity() {
         }
 
         setContentView(root)
-        webView.loadUrl("https://example.com")
     }
 }
