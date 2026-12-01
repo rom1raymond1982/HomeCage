@@ -170,7 +170,7 @@ class MainActivity : Activity() {
                 HomeCageColors.TileButter,
                 compact = true
             ) {
-                Toast.makeText(this, R.string.home_internet_coming_soon, Toast.LENGTH_LONG).show()
+                startActivity(Intent(this, com.homecage.kiosk.web.InternetBrowserActivity::class.java))
             },
             LinearLayout.LayoutParams(0, dp(108), 1f).apply {
                 marginStart = dp(7)
