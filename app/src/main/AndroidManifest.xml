@@ -37,6 +37,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".web.InternetBrowserActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".admin.KioskDeviceAdminReceiver"
             android:exported="true"
