@@ -2,17 +2,82 @@ package com.homecage.kiosk.web
 
 import android.app.Activity
 import android.os.Bundle
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
 
 class InternetBrowserActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val webView = WebView(this)
-        webView.webViewClient = WebViewClient()
-        setContentView(webView)
+        val addressInput = EditText(this).apply {
+            hint = "Adresse du site"
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setText("https://example.com")
+        }
 
+        val webView = WebView(this).apply {
+            webViewClient = WebViewClient()
+        }
+
+        fun navigate() {
+            var address = addressInput.text.toString().trim()
+            if (address.isBlank()) return
+            if (!address.contains("://")) address = "https://$address"
+
+            val uri = runCatching { android.net.Uri.parse(address) }.getOrNull()
+            if (uri == null || uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) {
+                Toast.makeText(this, "Adresse invalide", Toast.LENGTH_SHORT).show()
+                return
+            }
+
+            webView.loadUrl(uri.toString())
+        }
+
+        val goButton = Button(this).apply {
+            text = "Aller"
+            setOnClickListener { navigate() }
+        }
+
+        addressInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO) {
+                navigate()
+                true
+            } else {
+                false
+            }
+        }
+
+        val addressRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(8, 4, 8, 4)
+            addView(addressInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(goButton)
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(addressRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(webView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ))
+        }
+
+        setContentView(root)
         webView.loadUrl("https://example.com")
     }
 }
