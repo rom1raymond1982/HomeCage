@@ -345,12 +345,14 @@ class MainActivity : Activity() {
         refreshApps()
 
         val selectedPackages = preferences.getAllowedPackages().toMutableSet()
+        val selectedWebDomains = preferences.getAllowedWebDomains().toMutableSet()
         val root = verticalRoot()
         root.addView(
             adminHeader(
                 onBack = { showLauncherScreen() },
                 onSave = {
                     preferences.setAllowedPackages(selectedPackages)
+                    preferences.setAllowedWebDomains(selectedWebDomains)
                     applyCurrentPolicies()
                     Toast.makeText(this, R.string.toast_allowed_list_saved, Toast.LENGTH_SHORT).show()
                     showLauncherScreen()
@@ -369,6 +371,7 @@ class MainActivity : Activity() {
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
         content.addView(pinSection())
+        content.addView(internetWhitelistSection(selectedWebDomains))
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
 
         if (launchableApps.isEmpty()) {
@@ -523,6 +526,72 @@ class MainActivity : Activity() {
             component?.packageName == expected.packageName &&
                 component.className == expected.className
         }
+    }
+
+    private fun internetWhitelistSection(domains: MutableSet<String>): View {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val explanation = infoText(
+            "Seuls les domaines enregistrés et leurs sous-domaines seront accessibles. " +
+                "Tout le reste est bloqué. La liste est vide par défaut."
+        )
+        val domainInput = textInput("exemple.fr")
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun refreshDomainList() {
+            listContainer.removeAllViews()
+            if (domains.isEmpty()) {
+                listContainer.addView(infoText("Aucun site autorisé pour le moment."))
+                return
+            }
+            domains.sorted().forEach { domain ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(4), 0, dp(4))
+                }
+                val name = TextView(this).apply {
+                    text = domain
+                    textSize = 15f
+                    setTextColor(COLOR_TEXT)
+                }
+                val remove = Button(this).apply {
+                    text = "Supprimer"
+                    setAllCaps(false)
+                    setOnClickListener {
+                        domains.remove(domain)
+                        refreshDomainList()
+                    }
+                }
+                row.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(remove)
+                listContainer.addView(row, matchWrapParams(top = 3, bottom = 3))
+            }
+        }
+
+        val addButton = adminActionButton("Ajouter le domaine") {
+            val domain = com.homecage.kiosk.web.WebDomainPolicy.normalizeDomain(
+                domainInput.text.toString()
+            )
+            if (domain == null) {
+                domainInput.error = "Domaine invalide (ex. exemple.fr)"
+            } else if (!domains.add(domain)) {
+                domainInput.error = "Ce domaine est déjà dans la liste"
+            } else {
+                domainInput.text.clear()
+                refreshDomainList()
+            }
+        }
+
+        container.addView(explanation)
+        container.addView(domainInput, matchWrapParams(top = 8))
+        container.addView(addButton, matchWrapParams(top = 6, bottom = 8))
+        container.addView(listContainer)
+        refreshDomainList()
+        return section("Sites autorisés", container)
     }
 
     private fun pinSection(): View {
