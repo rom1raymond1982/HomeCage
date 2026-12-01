@@ -28,6 +28,15 @@ class KioskPreferences(private val context: Context) {
             .apply()
     }
 
+    fun getAllowedWebDomains(): Set<String> =
+        preferences.getStringSet(KEY_ALLOWED_WEB_DOMAINS, emptySet()).orEmpty().toSet()
+
+    fun setAllowedWebDomains(domains: Set<String>) {
+        preferences.edit()
+            .putStringSet(KEY_ALLOWED_WEB_DOMAINS, domains.toSet())
+            .apply()
+    }
+
     fun getAppLanguageTag(): String =
         AppLocaleManager.getSelectedLanguageTag(context)
 
@@ -107,6 +116,7 @@ class KioskPreferences(private val context: Context) {
 
     private companion object {
         const val KEY_ALLOWED_PACKAGES = "allowed_packages"
+        const val KEY_ALLOWED_WEB_DOMAINS = "allowed_web_domains"
         const val KEY_PIN_SALT = "pin_salt"
         const val KEY_PIN_HASH = "pin_hash"
         const val KEY_IS_DEFAULT_PIN = "is_default_pin"
