@@ -37,6 +37,20 @@ class KioskPreferences(private val context: Context) {
             .apply()
     }
 
+    fun getLastBrowserUrl(): String? =
+        preferences.getString(KEY_LAST_BROWSER_URL, null)
+
+    fun setLastBrowserUrl(url: String?) {
+        preferences.edit().putString(KEY_LAST_BROWSER_URL, url).apply()
+    }
+
+    fun getLastBrowserScrollY(): Int =
+        preferences.getInt(KEY_LAST_BROWSER_SCROLL_Y, 0)
+
+    fun setLastBrowserScrollY(scrollY: Int) {
+        preferences.edit().putInt(KEY_LAST_BROWSER_SCROLL_Y, scrollY.coerceAtLeast(0)).apply()
+    }
+
     fun getAppLanguageTag(): String =
         AppLocaleManager.getSelectedLanguageTag(context)
 
@@ -117,6 +131,8 @@ class KioskPreferences(private val context: Context) {
     private companion object {
         const val KEY_ALLOWED_PACKAGES = "allowed_packages"
         const val KEY_ALLOWED_WEB_DOMAINS = "allowed_web_domains"
+        const val KEY_LAST_BROWSER_URL = "last_browser_url"
+        const val KEY_LAST_BROWSER_SCROLL_Y = "last_browser_scroll_y"
         const val KEY_PIN_SALT = "pin_salt"
         const val KEY_PIN_HASH = "pin_hash"
         const val KEY_IS_DEFAULT_PIN = "is_default_pin"
