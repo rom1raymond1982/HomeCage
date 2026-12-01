@@ -4,6 +4,8 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -32,6 +34,35 @@ class InternetBrowserActivity : Activity() {
         }
 
         val webView = WebView(this).apply {
+            settings.apply {
+                javaScriptEnabled = false
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                allowFileAccess = false
+                allowContentAccess = false
+                mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: android.os.Message?
+                ): Boolean {
+                    // Do not create pop-up or secondary browser windows.
+                    return false
+                }
+            }
+
+            setDownloadListener { _, _, _, _, _ ->
+                Toast.makeText(
+                    this@InternetBrowserActivity,
+                    "Téléchargement bloqué",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                     view: WebView,
@@ -39,17 +70,25 @@ class InternetBrowserActivity : Activity() {
                 ): Boolean {
                     if (!request.isForMainFrame) return false
 
-                    val allowed = WebDomainPolicy.isAllowedUrl(
-                        request.url.toString(),
-                        allowedDomainsForTest
-                    )
+                    val url = request.url.toString()
+                    val scheme = request.url.scheme?.lowercase()
+                    val allowed = scheme in listOf("http", "https") &&
+                        WebDomainPolicy.isAllowedUrl(url, allowedDomainsForTest)
+
                     if (!allowed) {
+                        val message = if (scheme == "http" || scheme == "https") {
+                            "Site bloqué : domaine non autorisé"
+                        } else {
+                            "Lien externe bloqué"
+                        }
                         Toast.makeText(
                             this@InternetBrowserActivity,
-                            "Site bloqué : domaine non autorisé",
+                            message,
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+                    // Never hand unsupported schemes (intent:, mailto:, tel:, etc.)
+                    // to Android or another installed application.
                     return !allowed
                 }
 
@@ -60,14 +99,15 @@ class InternetBrowserActivity : Activity() {
                     val url = request.url.toString()
                     val scheme = request.url.scheme?.lowercase()
 
-                    // Leave non-network schemes (for example data: and blob:) to WebView.
+                    // Non-network subresources such as data: and blob: remain local to WebView.
                     if (scheme != "http" && scheme != "https") return null
 
                     if (WebDomainPolicy.isAllowedUrl(url, allowedDomainsForTest)) {
                         return null
                     }
 
-                    // Empty 403 response: do not fetch resources from non-whitelisted hosts.
+                    // Also checks redirected/main-frame HTTP(S) requests where WebView
+                    // invokes this callback, not just images, scripts and stylesheets.
                     return WebResourceResponse(
                         "text/plain",
                         "UTF-8",
@@ -76,6 +116,20 @@ class InternetBrowserActivity : Activity() {
                         mapOf("Cache-Control" to "no-store"),
                         ByteArrayInputStream(ByteArray(0))
                     )
+                }
+
+                override fun onReceivedSslError(
+                    view: WebView,
+                    handler: SslErrorHandler,
+                    error: android.net.http.SslError
+                ) {
+                    // Never let the user bypass an invalid or untrusted certificate.
+                    handler.cancel()
+                    Toast.makeText(
+                        this@InternetBrowserActivity,
+                        "Connexion sécurisée refusée",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
