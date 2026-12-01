@@ -5,12 +5,14 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import java.io.ByteArrayInputStream
 
 class InternetBrowserActivity : Activity() {
 
@@ -37,8 +39,10 @@ class InternetBrowserActivity : Activity() {
                 ): Boolean {
                     if (!request.isForMainFrame) return false
 
-                    val url = request.url.toString()
-                    val allowed = WebDomainPolicy.isAllowedUrl(url, allowedDomainsForTest)
+                    val allowed = WebDomainPolicy.isAllowedUrl(
+                        request.url.toString(),
+                        allowedDomainsForTest
+                    )
                     if (!allowed) {
                         Toast.makeText(
                             this@InternetBrowserActivity,
@@ -47,6 +51,31 @@ class InternetBrowserActivity : Activity() {
                         ).show()
                     }
                     return !allowed
+                }
+
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): WebResourceResponse? {
+                    val url = request.url.toString()
+                    val scheme = request.url.scheme?.lowercase()
+
+                    // Leave non-network schemes (for example data: and blob:) to WebView.
+                    if (scheme != "http" && scheme != "https") return null
+
+                    if (WebDomainPolicy.isAllowedUrl(url, allowedDomainsForTest)) {
+                        return null
+                    }
+
+                    // Empty 403 response: do not fetch resources from non-whitelisted hosts.
+                    return WebResourceResponse(
+                        "text/plain",
+                        "UTF-8",
+                        403,
+                        "Blocked by Homey allowlist",
+                        mapOf("Cache-Control" to "no-store"),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
                 }
             }
         }
