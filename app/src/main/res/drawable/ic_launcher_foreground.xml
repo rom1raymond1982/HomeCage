@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Maison -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M20,46 L54,18 L88,46 V82 C88,86.4 84.4,90 80,90 H28 C23.6,90 20,86.4 20,82 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#83D4F5"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,48 L54,13 L96,48" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#83D4F5"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M20,47 V82 C20,86.4 23.6,90 28,90 H80 C84.4,90 88,86.4 88,82 V47" />
+
+    <!-- Note de musique -->
+    <path
+        android:fillColor="#9186E8"
+        android:pathData="M50,31 L62,28 V42.5 C62,46 59.4,48.5 56.4,48.5 C53.8,48.5 52,46.8 52,44.5 C52,42 54.1,40.2 57,40.2 C58,40.2 58.8,40.4 59.5,40.8 V33.1 L52.5,34.8 V46 C52.5,49.5 49.9,52 46.9,52 C44.3,52 42.5,50.3 42.5,48 C42.5,45.5 44.6,43.7 47.5,43.7 C48.4,43.7 49.3,43.9 50,44.3 Z" />
+
+    <!-- Photos -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#55C58A"
+        android:strokeWidth="2.8"
+        android:pathData="M27,55 H47 C48.7,55 50,56.3 50,58 V72 C50,73.7 48.7,75 47,75 H27 C25.3,75 24,73.7 24,72 V58 C24,56.3 25.3,55 27,55 Z" />
+    <path
+        android:fillColor="#F7C85C"
+        android:pathData="M43,59 A3,3 0,1 0,43.01 59 Z" />
+    <path
+        android:fillColor="#65C98D"
+        android:pathData="M26.5,70 L33.5,63 L38,67 L41,64 L48,72 H26.5 Z" />
+
+    <!-- Globe / Internet -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#438BE8"
+        android:strokeWidth="2.5"
+        android:pathData="M72,54 A10,10 0,1 0,72.01 54 Z M62,64 H82 M72,54 C66,59 66,69 72,74 M72,54 C78,59 78,69 72,74 M64,59 C69,61 75,61 80,59 M64,69 C69,67 75,67 80,69" />
+
+    <!-- Bluetooth -->
+    <path
+        android:fillColor="#438BE8"
+        android:pathData="M39,78 L49,86 L49,70 Z M49,70 L39,86 M45,73 L53,78 L45,83"
+        android:strokeColor="#438BE8"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Wi-Fi -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#62C98C"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M62,79 C68,73 78,73 84,79 M66,83 C70,79 76,79 80,83" />
+    <path
+        android:fillColor="#62C98C"
+        android:pathData="M71,87 A2.5,2.5 0,1 0,71.01 87 Z" />
+
+    <!-- Base végétale -->
+    <path
+        android:fillColor="#9BE18D"
+        android:pathData="M14,91 C25,85 39,87 54,88 C69,87 83,85 94,91 C83,97 25,97 14,91 Z" />
+    <path
+        android:fillColor="#82D58A"
+        android:pathData="M14,91 C7,87 8,80 10,76 C17,79 20,85 20,91 Z M94,91 C101,87 100,80 98,76 C91,79 88,85 88,91 Z" />
+</vector>
