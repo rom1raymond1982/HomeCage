@@ -62,8 +62,12 @@
 
         <!-- Bluetooth -->
         <path
-            android:fillColor="#9186E8"
-            android:pathData="M53,66 L59,71 L53,76 L53,66 M53,71 L59,76 M53,76 L53,80 L59,75 L53,71" />
+            android:fillColor="#00000000"
+            android:strokeColor="#9186E8"
+            android:strokeWidth="2.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M53,65 L61,71 L53,77 V65 M53,71 L61,79 L53,85" />
 
         <!-- Wi-Fi -->
         <path
