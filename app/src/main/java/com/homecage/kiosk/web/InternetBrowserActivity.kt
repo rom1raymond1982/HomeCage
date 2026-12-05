@@ -1,6 +1,7 @@
 package com.homecage.kiosk.web
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
@@ -211,9 +212,80 @@ class InternetBrowserActivity : Activity() {
 
         setContentView(root)
 
-        if (restoringSavedPage && !savedUrl.isNullOrBlank()) {
-            webView.loadUrl(savedUrl)
+        requestInternetPin {
+            if (restoringSavedPage && !savedUrl.isNullOrBlank()) {
+                webView.loadUrl(savedUrl)
+            }
         }
+    }
+
+    private fun requestInternetPin(onAuthorized: () -> Unit) {
+        if (!preferences.isInternetPinSet()) {
+            Toast.makeText(
+                this,
+                "Configure d'abord un PIN Internet dans Admin",
+                Toast.LENGTH_LONG
+            ).show()
+            finish()
+            return
+        }
+
+        val input = EditText(this).apply {
+            hint = "PIN Internet"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        var authorized = false
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Accès Internet")
+            .setMessage("Saisis le PIN Internet pour continuer.")
+            .setView(input)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Valider", null)
+            .create()
+
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnShowListener {
+            val validateButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            validateButton.setOnClickListener {
+                val pin = input.text.toString()
+                if (pin.length !in 4..12 || pin.any { !it.isDigit() }) {
+                    input.error = "Saisis un code de 4 à 12 chiffres"
+                    return@setOnClickListener
+                }
+
+                validateButton.isEnabled = false
+                input.isEnabled = false
+                Thread {
+                    val result = runCatching { preferences.verifyInternetPin(pin) }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
+                        validateButton.isEnabled = true
+                        input.isEnabled = true
+                        when {
+                            result.isFailure -> {
+                                Toast.makeText(
+                                    this,
+                                    "Erreur lors de la vérification du PIN",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            result.getOrDefault(false) -> {
+                                authorized = true
+                                dialog.dismiss()
+                                onAuthorized()
+                            }
+                            else -> input.error = "PIN Internet incorrect"
+                        }
+                    }
+                }.start()
+            }
+        }
+        dialog.setOnDismissListener {
+            if (!authorized && !isFinishing) finish()
+        }
+        dialog.show()
     }
 
     override fun onBackPressed() {
