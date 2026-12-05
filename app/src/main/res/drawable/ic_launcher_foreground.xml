@@ -5,6 +5,13 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
+    <!-- Zone de sécurité Android : dessin réduit pour éviter le rognage par le masque -->
+    <group
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:pivotX="54"
+        android:pivotY="54">
+
     <!-- Maison -->
     <path
         android:fillColor="#FFFFFF"
@@ -75,4 +82,5 @@
     <path
         android:fillColor="#82D58A"
         android:pathData="M14,91 C7,87 8,80 10,76 C17,79 20,85 20,91 Z M94,91 C101,87 100,80 98,76 C91,79 88,85 88,91 Z" />
+    </group>
 </vector>
