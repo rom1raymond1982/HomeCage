@@ -611,20 +611,19 @@ class MainActivity : Activity() {
         val start = now - 24L * 60L * 60L * 1000L
         runCatching {
             val manager = getSystemService(UsageStatsManager::class.java)
-            val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now)
+            val allStats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now)
                 .orEmpty()
                 .filter { it.totalTimeInForeground > 0L }
                 .groupBy { it.packageName }
                 .mapValues { (_, entries) -> entries.sumOf { it.totalTimeInForeground } }
                 .toList()
                 .sortedByDescending { it.second }
-                .take(6)
 
-            val deezerTime = stats.firstOrNull {
+            val deezerTime = allStats.firstOrNull {
                 it.first == "deezer.android.app" || it.first == "com.deezer.android.app"
             }?.second ?: 0L
 
-            val appLines = stats.map { (pkg, duration) ->
+            val appLines = allStats.take(6).map { (pkg, duration) ->
                 val label = runCatching {
                     packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
                 }.getOrDefault(pkg)
