@@ -371,6 +371,7 @@ class MainActivity : Activity() {
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
         content.addView(pinSection())
+        content.addView(internetPinSection())
         content.addView(internetWhitelistSection(selectedWebDomains))
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
 
@@ -526,6 +527,61 @@ class MainActivity : Activity() {
             component?.packageName == expected.packageName &&
                 component.className == expected.className
         }
+    }
+
+    private fun internetPinSection(): View {
+        val newPin = pinInput("Nouveau PIN Internet (4 à 12 chiffres)")
+        val confirmation = pinInput("Confirmer le PIN Internet")
+        lateinit var saveButton: Button
+        saveButton = adminActionButton("Enregistrer le PIN Internet") {
+            val pin = newPin.text.toString()
+            val confirm = confirmation.text.toString()
+            when {
+                pin.length !in 4..12 || pin.any { !it.isDigit() } ->
+                    newPin.error = getString(R.string.error_enter_4_12_digits)
+                pin != confirm ->
+                    confirmation.error = "Les deux codes ne correspondent pas"
+                else -> {
+                    saveButton.isEnabled = false
+                    newPin.isEnabled = false
+                    confirmation.isEnabled = false
+                    Thread {
+                        val result = runCatching { preferences.setInternetPin(pin) }
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            saveButton.isEnabled = true
+                            newPin.isEnabled = true
+                            confirmation.isEnabled = true
+                            if (result.isSuccess) {
+                                newPin.text.clear()
+                                confirmation.text.clear()
+                                Toast.makeText(this, "PIN Internet enregistré", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(
+                                    this,
+                                    "Impossible d'enregistrer le PIN Internet",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }.start()
+                }
+            }
+        }
+
+        val status = if (preferences.isInternetPinSet()) {
+            "Un PIN Internet est configuré. Il sera demandé à chaque ouverture du navigateur."
+        } else {
+            "Aucun PIN Internet configuré : l'accès au navigateur restera bloqué jusqu'à sa création."
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(status))
+            addView(newPin, matchWrapParams(top = 8))
+            addView(confirmation, matchWrapParams(top = 8))
+            addView(saveButton, matchWrapParams(top = 10))
+        }
+        return section("PIN Internet", container)
     }
 
     private fun internetWhitelistSection(domains: MutableSet<String>): View {
