@@ -47,6 +47,7 @@ import com.homecage.kiosk.protection.KioskAccessibilityService
 import com.homecage.kiosk.ui.HomeCageColors
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -608,8 +609,14 @@ class MainActivity : Activity() {
         }
 
         val now = System.currentTimeMillis()
-        val windowStart = now - 24L * 60L * 60L * 1000L
-        // Replay an extra day to recover app/screen state already active at window start.
+        // Digital Wellbeing reports usage since local midnight, not a rolling 24-hour window.
+        val windowStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        // Replay the previous day to recover app/screen state already active at midnight.
         val queryStart = windowStart - 24L * 60L * 60L * 1000L
 
         runCatching {
@@ -732,7 +739,7 @@ class MainActivity : Activity() {
             }
 
             screenStatus.text =
-                "Écran utilisé et déverrouillé estimé sur 24 h : " + formatDuration(screenUsableDuration) +
+                "Écran utilisé et déverrouillé estimé depuis minuit : " + formatDuration(screenUsableDuration) +
                     " (calcul à partir des événements Android ; à comparer au Bien-être numérique OPPO)."
         }.onFailure {
             usageStatus.text = "Erreur de lecture des statistiques : " + it.javaClass.simpleName
