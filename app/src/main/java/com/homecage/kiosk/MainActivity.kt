@@ -2,6 +2,13 @@ package com.homecage.kiosk
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
+import android.app.usage.UsageEvents
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Process
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -372,6 +379,7 @@ class MainActivity : Activity() {
         content.addView(fallbackProtectionSection())
         content.addView(pinSection())
         content.addView(internetPinSection())
+        content.addView(timeTrackingDiagnosticSection())
         content.addView(internetWhitelistSection(selectedWebDomains))
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
 
@@ -527,6 +535,180 @@ class MainActivity : Activity() {
             component?.packageName == expected.packageName &&
                 component.className == expected.className
         }
+    }
+
+    private fun timeTrackingDiagnosticSection(): View {
+        val usageStatus = infoText("")
+        val mediaStatus = infoText("")
+        val screenStatus = infoText("")
+
+        val usageButton = adminActionButton("Autoriser l'accès aux statistiques d'utilisation") {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }.onFailure {
+                Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
+            }
+        }
+        val notificationButton = adminActionButton("Autoriser l'accès aux notifications (pour tester Deezer)") {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }.onFailure {
+                Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
+            }
+        }
+        val refreshButton = adminActionButton("Actualiser le diagnostic") {
+            refreshUsageDiagnostic(usageStatus, screenStatus)
+            refreshMediaDiagnostic(mediaStatus)
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(
+                "Diagnostic uniquement : aucune limite ni aucun blocage n'est encore appliqué. " +
+                    "L'accès aux statistiques permet de mesurer l'utilisation des applications. " +
+                    "L'accès aux notifications est une autorisation sensible demandée par Android pour lire les sessions multimédias actives ; " +
+                    "Homey ne récupère ici que le nom de l'application et l'état de lecture."
+            ))
+            addView(usageStatus, matchWrapParams(top = 10))
+            addView(screenStatus, matchWrapParams(top = 6))
+            addView(usageButton, matchWrapParams(top = 8))
+            addView(mediaStatus, matchWrapParams(top = 10))
+            addView(notificationButton, matchWrapParams(top = 8))
+            addView(refreshButton, matchWrapParams(top = 8))
+        }
+
+        refreshUsageDiagnostic(usageStatus, screenStatus)
+        refreshMediaDiagnostic(mediaStatus)
+        return section("Diagnostic du temps d'écran et de Deezer", container)
+    }
+
+    private fun hasUsageStatsAccess(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        return appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            Process.myUid(),
+            packageName
+        ) == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun hasNotificationListenerAccess(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        ).orEmpty()
+        val component = ComponentName(this, com.homecage.kiosk.protection.HomeyMediaNotificationListener::class.java)
+        return enabled.split(':').any { it.equals(component.flattenToString(), ignoreCase = true) }
+    }
+
+    private fun refreshUsageDiagnostic(usageStatus: TextView, screenStatus: TextView) {
+        if (!hasUsageStatsAccess()) {
+            usageStatus.text = "Statistiques d'utilisation : autorisation non accordée."
+            screenStatus.text = "Temps écran allumé : non mesurable tant que l'autorisation n'est pas accordée."
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val start = now - 24L * 60L * 60L * 1000L
+        runCatching {
+            val manager = getSystemService(UsageStatsManager::class.java)
+            val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now)
+                .orEmpty()
+                .filter { it.totalTimeInForeground > 0L }
+                .groupBy { it.packageName }
+                .mapValues { (_, entries) -> entries.sumOf { it.totalTimeInForeground } }
+                .toList()
+                .sortedByDescending { it.second }
+                .take(6)
+
+            val deezerTime = stats.firstOrNull {
+                it.first == "deezer.android.app" || it.first == "com.deezer.android.app"
+            }?.second ?: 0L
+
+            val appLines = stats.map { (pkg, duration) ->
+                val label = runCatching {
+                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+                label + " : " + formatDuration(duration)
+            }
+            usageStatus.text = buildString {
+                append("Utilisation des applications sur les dernières 24 h :\n")
+                if (appLines.isEmpty()) append("Aucune donnée remontée par Android.")
+                else append(appLines.joinToString("\n"))
+                append("\n\nDeezer au premier plan : " + formatDuration(deezerTime))
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val events = manager.queryEvents(start, now)
+                val event = UsageEvents.Event()
+                var screenOnSince: Long? = null
+                var screenOnDuration = 0L
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(event)
+                    when (event.eventType) {
+                        UsageEvents.Event.SCREEN_INTERACTIVE -> screenOnSince = event.timeStamp
+                        UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
+                            screenOnSince?.let { screenOnDuration += (event.timeStamp - it).coerceAtLeast(0L) }
+                            screenOnSince = null
+                        }
+                    }
+                }
+                screenOnSince?.let { screenOnDuration += (now - it).coerceAtLeast(0L) }
+                screenStatus.text =
+                    "Écran allumé estimé sur 24 h : " + formatDuration(screenOnDuration) +
+                        " (calcul à partir des événements Android ; valeur à vérifier sur l'OPPO)."
+            } else {
+                screenStatus.text = "Événements écran allumé/non allumé indisponibles sur cette version Android."
+            }
+        }.onFailure {
+            usageStatus.text = "Erreur de lecture des statistiques : " + it.javaClass.simpleName
+            screenStatus.text = "Temps écran allumé indisponible."
+        }
+    }
+
+    private fun refreshMediaDiagnostic(mediaStatus: TextView) {
+        if (!hasNotificationListenerAccess()) {
+            mediaStatus.text =
+                "Sessions multimédias : accès aux notifications non accordé. " +
+                    "Sans cette autorisation, Homey ne peut pas vérifier la lecture Deezer en arrière-plan."
+            return
+        }
+
+        runCatching {
+            val component = ComponentName(
+                this,
+                com.homecage.kiosk.protection.HomeyMediaNotificationListener::class.java
+            )
+            val manager = getSystemService(MediaSessionManager::class.java)
+            val sessions = manager.getActiveSessions(component)
+            if (sessions.isEmpty()) {
+                mediaStatus.text = "Sessions multimédias : aucune session active détectée."
+            } else {
+                val lines = sessions.map { controller ->
+                    val state = when (controller.playbackState?.state) {
+                        PlaybackState.STATE_PLAYING -> "EN LECTURE"
+                        PlaybackState.STATE_PAUSED -> "EN PAUSE"
+                        PlaybackState.STATE_BUFFERING -> "MISE EN TAMPON"
+                        PlaybackState.STATE_STOPPED -> "ARRÊTÉE"
+                        else -> "ÉTAT INCONNU"
+                    }
+                    val app = if (
+                        controller.packageName == "deezer.android.app" ||
+                        controller.packageName == "com.deezer.android.app"
+                    ) "Deezer" else controller.packageName
+                    app + " : " + state
+                }
+                mediaStatus.text = "Sessions multimédias détectées :\n" + lines.joinToString("\n")
+            }
+        }.onFailure {
+            mediaStatus.text = "Lecture des sessions multimédias impossible : " + it.javaClass.simpleName
+        }
+    }
+
+    private fun formatDuration(durationMs: Long): String {
+        val totalMinutes = durationMs.coerceAtLeast(0L) / 60_000L
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return if (hours > 0) hours.toString() + " h " + minutes + " min" else minutes.toString() + " min"
     }
 
     private fun internetPinSection(): View {
