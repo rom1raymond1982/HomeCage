@@ -216,6 +216,15 @@ class InternetBrowserActivity : Activity() {
         }
     }
 
+    override fun onBackPressed() {
+        val webView = browserWebView
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     override fun onPause() {
         browserWebView?.let { view ->
             view.url?.let { url ->
