@@ -603,67 +603,142 @@ class MainActivity : Activity() {
     private fun refreshUsageDiagnostic(usageStatus: TextView, screenStatus: TextView) {
         if (!hasUsageStatsAccess()) {
             usageStatus.text = "Statistiques d'utilisation : autorisation non accordée."
-            screenStatus.text = "Temps écran allumé : non mesurable tant que l'autorisation n'est pas accordée."
+            screenStatus.text = "Temps écran : non mesurable tant que l'autorisation n'est pas accordée."
             return
         }
 
         val now = System.currentTimeMillis()
-        val start = now - 24L * 60L * 60L * 1000L
+        val windowStart = now - 24L * 60L * 60L * 1000L
+        // Replay an extra day to recover app/screen state already active at window start.
+        val queryStart = windowStart - 24L * 60L * 60L * 1000L
+
         runCatching {
             val manager = getSystemService(UsageStatsManager::class.java)
-            val allStats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now)
-                .orEmpty()
-                .filter { it.totalTimeInForeground > 0L }
-                .groupBy { it.packageName }
-                .mapValues { (_, entries) -> entries.sumOf { it.totalTimeInForeground } }
-                .toList()
-                .sortedByDescending { it.second }
+            val events = manager.queryEvents(queryStart, now)
+            val event = UsageEvents.Event()
+            val appDurations = mutableMapOf<String, Long>()
+            val resumedActivities = mutableMapOf<String, Int>()
+            val appForegroundSince = mutableMapOf<String, Long>()
 
-            val deezerTime = allStats.firstOrNull {
+            var screenInteractive = false
+            var deviceUnlocked = false
+            var screenUsableSince: Long? = null
+            var screenUsableDuration = 0L
+
+            fun addAppInterval(packageName: String, from: Long, until: Long) {
+                val clippedStart = maxOf(from, windowStart)
+                val clippedEnd = minOf(until, now)
+                if (clippedEnd > clippedStart) {
+                    appDurations[packageName] =
+                        (appDurations[packageName] ?: 0L) + (clippedEnd - clippedStart)
+                }
+            }
+
+            fun updateScreenInterval(timestamp: Long) {
+                val shouldCount = screenInteractive && deviceUnlocked
+                if (shouldCount && screenUsableSince == null) {
+                    screenUsableSince = timestamp
+                } else if (!shouldCount && screenUsableSince != null) {
+                    val from = screenUsableSince!!
+                    val clippedStart = maxOf(from, windowStart)
+                    val clippedEnd = minOf(timestamp, now)
+                    if (clippedEnd > clippedStart) screenUsableDuration += clippedEnd - clippedStart
+                    screenUsableSince = null
+                }
+            }
+
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val timestamp = event.timeStamp
+                val packageName = event.packageName.orEmpty()
+
+                when (event.eventType) {
+                    UsageEvents.Event.SCREEN_INTERACTIVE -> {
+                        screenInteractive = true
+                        updateScreenInterval(timestamp)
+                    }
+                    UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
+                        screenInteractive = false
+                        updateScreenInterval(timestamp)
+                    }
+                    UsageEvents.Event.KEYGUARD_HIDDEN -> {
+                        deviceUnlocked = true
+                        updateScreenInterval(timestamp)
+                    }
+                    UsageEvents.Event.KEYGUARD_SHOWN -> {
+                        deviceUnlocked = false
+                        updateScreenInterval(timestamp)
+                    }
+                }
+
+                if (packageName.isBlank()) continue
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    when (event.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED -> {
+                            val count = resumedActivities[packageName] ?: 0
+                            resumedActivities[packageName] = count + 1
+                            if (count == 0) appForegroundSince[packageName] = timestamp
+                        }
+                        UsageEvents.Event.ACTIVITY_PAUSED -> {
+                            val count = (resumedActivities[packageName] ?: 0) - 1
+                            if (count <= 0) {
+                                resumedActivities.remove(packageName)
+                                appForegroundSince.remove(packageName)?.let {
+                                    addAppInterval(packageName, it, timestamp)
+                                }
+                            } else {
+                                resumedActivities[packageName] = count
+                            }
+                        }
+                    }
+                } else {
+                    when (event.eventType) {
+                        UsageEvents.Event.MOVE_TO_FOREGROUND ->
+                            appForegroundSince[packageName] = timestamp
+                        UsageEvents.Event.MOVE_TO_BACKGROUND ->
+                            appForegroundSince.remove(packageName)?.let {
+                                addAppInterval(packageName, it, timestamp)
+                            }
+                    }
+                }
+            }
+
+            appForegroundSince.forEach { (pkg, since) -> addAppInterval(pkg, since, now) }
+            updateScreenInterval(now)
+            screenUsableSince?.let { since ->
+                val clippedStart = maxOf(since, windowStart)
+                if (now > clippedStart) screenUsableDuration += now - clippedStart
+            }
+
+            val sortedApps = appDurations.toList()
+                .filter { it.second > 0L }
+                .sortedByDescending { it.second }
+            val deezerTime = sortedApps.firstOrNull {
                 it.first == "deezer.android.app" || it.first == "com.deezer.android.app"
             }?.second ?: 0L
 
-            val appLines = allStats.take(6).map { (pkg, duration) ->
+            val appLines = sortedApps.take(6).map { (pkg, duration) ->
                 val label = runCatching {
                     packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
                 }.getOrDefault(pkg)
                 label + " : " + formatDuration(duration)
             }
             usageStatus.text = buildString {
-                append("Utilisation des applications sur les dernières 24 h :\n")
+                append("Utilisation des applications sur les dernières 24 h (événements) :\n")
                 if (appLines.isEmpty()) append("Aucune donnée remontée par Android.")
                 else append(appLines.joinToString("\n"))
                 append("\n\nDeezer au premier plan : " + formatDuration(deezerTime))
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val events = manager.queryEvents(start, now)
-                val event = UsageEvents.Event()
-                var screenOnSince: Long? = null
-                var screenOnDuration = 0L
-                while (events.hasNextEvent()) {
-                    events.getNextEvent(event)
-                    when (event.eventType) {
-                        UsageEvents.Event.SCREEN_INTERACTIVE -> screenOnSince = event.timeStamp
-                        UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                            screenOnSince?.let { screenOnDuration += (event.timeStamp - it).coerceAtLeast(0L) }
-                            screenOnSince = null
-                        }
-                    }
-                }
-                screenOnSince?.let { screenOnDuration += (now - it).coerceAtLeast(0L) }
-                screenStatus.text =
-                    "Écran allumé estimé sur 24 h : " + formatDuration(screenOnDuration) +
-                        " (calcul à partir des événements Android ; valeur à vérifier sur l'OPPO)."
-            } else {
-                screenStatus.text = "Événements écran allumé/non allumé indisponibles sur cette version Android."
-            }
+            screenStatus.text =
+                "Écran utilisé et déverrouillé estimé sur 24 h : " + formatDuration(screenUsableDuration) +
+                    " (calcul à partir des événements Android ; à comparer au Bien-être numérique OPPO)."
         }.onFailure {
             usageStatus.text = "Erreur de lecture des statistiques : " + it.javaClass.simpleName
-            screenStatus.text = "Temps écran allumé indisponible."
+            screenStatus.text = "Temps écran indisponible."
         }
     }
-
     private fun refreshMediaDiagnostic(mediaStatus: TextView) {
         if (!hasNotificationListenerAccess()) {
             mediaStatus.text =
