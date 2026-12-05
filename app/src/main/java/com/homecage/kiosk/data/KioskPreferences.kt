@@ -108,6 +108,32 @@ class KioskPreferences(private val context: Context) {
             .apply()
     }
 
+    fun isInternetPinSet(): Boolean =
+        preferences.contains(KEY_INTERNET_PIN_SALT) &&
+            preferences.contains(KEY_INTERNET_PIN_HASH)
+
+    fun verifyInternetPin(pin: String): Boolean {
+        val salt = preferences.getString(KEY_INTERNET_PIN_SALT, null) ?: return false
+        val expectedHash = preferences.getString(KEY_INTERNET_PIN_HASH, null) ?: return false
+        val actualHash = hashPin(pin, salt)
+        return constantTimeEquals(expectedHash, actualHash)
+    }
+
+    fun setInternetPin(pin: String) {
+        require(pin.length in 4..12) { "PIN length must be between 4 and 12 digits" }
+        require(pin.all { it.isDigit() }) { "PIN must contain only digits" }
+
+        val saltBytes = ByteArray(16)
+        random.nextBytes(saltBytes)
+        val salt = Base64.encodeToString(saltBytes, Base64.NO_WRAP)
+        val hash = hashPin(pin, salt)
+
+        preferences.edit()
+            .putString(KEY_INTERNET_PIN_SALT, salt)
+            .putString(KEY_INTERNET_PIN_HASH, hash)
+            .apply()
+    }
+
     private fun hashPin(pin: String, salt: String): String {
         val spec = PBEKeySpec(
             pin.toCharArray(),
@@ -136,6 +162,8 @@ class KioskPreferences(private val context: Context) {
         const val KEY_PIN_SALT = "pin_salt"
         const val KEY_PIN_HASH = "pin_hash"
         const val KEY_IS_DEFAULT_PIN = "is_default_pin"
+        const val KEY_INTERNET_PIN_SALT = "internet_pin_salt"
+        const val KEY_INTERNET_PIN_HASH = "internet_pin_hash"
         const val KEY_ADMIN_SESSION_UNTIL = "admin_session_until"
         const val KEY_LOCKDOWN_ENABLED = "lockdown_enabled"
         const val ADMIN_SESSION_DURATION_MS = 5 * 60 * 1000L
