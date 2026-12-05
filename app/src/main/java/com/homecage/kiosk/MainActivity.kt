@@ -609,14 +609,12 @@ class MainActivity : Activity() {
         }
 
         val now = System.currentTimeMillis()
-        // Digital Wellbeing reports usage since local midnight, not a rolling 24-hour window.
         val windowStart = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-        // Replay the previous day to recover app/screen state already active at midnight.
         val queryStart = windowStart - 24L * 60L * 60L * 1000L
 
         runCatching {
@@ -624,7 +622,9 @@ class MainActivity : Activity() {
             val events = manager.queryEvents(queryStart, now)
             val event = UsageEvents.Event()
             val appDurations = mutableMapOf<String, Long>()
-            val resumedActivities = mutableMapOf<String, Int>()
+            // Track resumed activities by class name, not a counter: Android can emit
+            // lifecycle events that are not perfectly paired on some OEM builds.
+            val resumedActivities = mutableMapOf<String, MutableSet<String>>()
             val appForegroundSince = mutableMapOf<String, Long>()
 
             var screenInteractive = false
@@ -681,21 +681,23 @@ class MainActivity : Activity() {
                 if (packageName.isBlank()) continue
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val activityName = event.className ?: packageName
+                    val activeForPackage = resumedActivities.getOrPut(packageName) { mutableSetOf() }
                     when (event.eventType) {
                         UsageEvents.Event.ACTIVITY_RESUMED -> {
-                            val count = resumedActivities[packageName] ?: 0
-                            resumedActivities[packageName] = count + 1
-                            if (count == 0) appForegroundSince[packageName] = timestamp
+                            val wasEmpty = activeForPackage.isEmpty()
+                            activeForPackage.add(activityName)
+                            if (wasEmpty && activeForPackage.isNotEmpty()) {
+                                appForegroundSince[packageName] = timestamp
+                            }
                         }
                         UsageEvents.Event.ACTIVITY_PAUSED -> {
-                            val count = (resumedActivities[packageName] ?: 0) - 1
-                            if (count <= 0) {
+                            activeForPackage.remove(activityName)
+                            if (activeForPackage.isEmpty()) {
                                 resumedActivities.remove(packageName)
                                 appForegroundSince.remove(packageName)?.let {
                                     addAppInterval(packageName, it, timestamp)
                                 }
-                            } else {
-                                resumedActivities[packageName] = count
                             }
                         }
                     }
@@ -732,7 +734,7 @@ class MainActivity : Activity() {
                 label + " : " + formatDuration(duration)
             }
             usageStatus.text = buildString {
-                append("Utilisation des applications sur les dernières 24 h (événements) :\n")
+                append("Utilisation des applications depuis minuit (événements) :\n")
                 if (appLines.isEmpty()) append("Aucune donnée remontée par Android.")
                 else append(appLines.joinToString("\n"))
                 append("\n\nDeezer au premier plan : " + formatDuration(deezerTime))
