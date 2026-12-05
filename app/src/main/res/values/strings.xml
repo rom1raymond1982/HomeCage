@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">HomeCage</string>
+    <string name="app_name">Homey</string>
     <string name="default_pin">1234</string>
     <string name="accessibility_service_description">HomeCage blocks disallowed apps and system screens so a child cannot leave parental mode.</string>
 
