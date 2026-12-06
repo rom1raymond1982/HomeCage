@@ -550,13 +550,6 @@ class MainActivity : Activity() {
                 Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
             }
         }
-        val notificationButton = adminActionButton("Autoriser l'accès aux notifications (pour tester Deezer)") {
-            runCatching {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }.onFailure {
-                Toast.makeText(this, R.string.toast_open_settings_failed, Toast.LENGTH_LONG).show()
-            }
-        }
         val refreshButton = adminActionButton("Actualiser le diagnostic") {
             refreshUsageDiagnostic(usageStatus, screenStatus)
             refreshMediaDiagnostic(mediaStatus)
@@ -567,14 +560,14 @@ class MainActivity : Activity() {
             addView(infoText(
                 "Diagnostic uniquement : aucune limite ni aucun blocage n'est encore appliqué. " +
                     "L'accès aux statistiques permet de mesurer l'utilisation des applications. " +
-                    "L'accès aux notifications est une autorisation sensible demandée par Android pour lire les sessions multimédias actives ; " +
-                    "Homey ne récupère ici que le nom de l'application et l'état de lecture."
+                    "Sans accès aux notifications, Android ne donne pas directement l'état lecture/pause des autres applications. " +
+                    "Ce diagnostic teste une piste indirecte : les services Android maintenus au premier plan par Deezer. " +
+                    "Cela ne prouve pas à lui seul que la musique est en lecture."
             ))
             addView(usageStatus, matchWrapParams(top = 10))
             addView(screenStatus, matchWrapParams(top = 6))
             addView(usageButton, matchWrapParams(top = 8))
             addView(mediaStatus, matchWrapParams(top = 10))
-            addView(notificationButton, matchWrapParams(top = 8))
             addView(refreshButton, matchWrapParams(top = 8))
         }
 
@@ -590,15 +583,6 @@ class MainActivity : Activity() {
             Process.myUid(),
             packageName
         ) == AppOpsManager.MODE_ALLOWED
-    }
-
-    private fun hasNotificationListenerAccess(): Boolean {
-        val enabled = Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners"
-        ).orEmpty()
-        val component = ComponentName(this, com.homecage.kiosk.protection.HomeyMediaNotificationListener::class.java)
-        return enabled.split(':').any { it.equals(component.flattenToString(), ignoreCase = true) }
     }
 
     private fun refreshUsageDiagnostic(usageStatus: TextView, screenStatus: TextView) {
@@ -749,41 +733,68 @@ class MainActivity : Activity() {
         }
     }
     private fun refreshMediaDiagnostic(mediaStatus: TextView) {
-        if (!hasNotificationListenerAccess()) {
-            mediaStatus.text =
-                "Sessions multimédias : accès aux notifications non accordé. " +
-                    "Sans cette autorisation, Homey ne peut pas vérifier la lecture Deezer en arrière-plan."
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            mediaStatus.text = "Suivi Deezer indirect : Android 10 ou supérieur est nécessaire pour ce test."
             return
         }
 
+        val deezerPackages = setOf("deezer.android.app", "com.deezer.android.app")
+        val now = System.currentTimeMillis()
+        val dayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
         runCatching {
-            val component = ComponentName(
-                this,
-                com.homecage.kiosk.protection.HomeyMediaNotificationListener::class.java
-            )
-            val manager = getSystemService(MediaSessionManager::class.java)
-            val sessions = manager.getActiveSessions(component)
-            if (sessions.isEmpty()) {
-                mediaStatus.text = "Sessions multimédias : aucune session active détectée."
-            } else {
-                val lines = sessions.map { controller ->
-                    val state = when (controller.playbackState?.state) {
-                        PlaybackState.STATE_PLAYING -> "EN LECTURE"
-                        PlaybackState.STATE_PAUSED -> "EN PAUSE"
-                        PlaybackState.STATE_BUFFERING -> "MISE EN TAMPON"
-                        PlaybackState.STATE_STOPPED -> "ARRÊTÉE"
-                        else -> "ÉTAT INCONNU"
+            val manager = getSystemService(UsageStatsManager::class.java)
+            val events = manager.queryEvents(dayStart, now)
+            val event = UsageEvents.Event()
+            val activeServices = mutableMapOf<String, Long>()
+            val durations = mutableMapOf<String, Long>()
+
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val pkg = event.packageName.orEmpty()
+                if (pkg !in deezerPackages) continue
+                val serviceName = event.className ?: "Service Deezer"
+                when (event.eventType) {
+                    UsageEvents.Event.FOREGROUND_SERVICE_START -> {
+                        activeServices.putIfAbsent(serviceName, event.timeStamp)
                     }
-                    val app = if (
-                        controller.packageName == "deezer.android.app" ||
-                        controller.packageName == "com.deezer.android.app"
-                    ) "Deezer" else controller.packageName
-                    app + " : " + state
+                    UsageEvents.Event.FOREGROUND_SERVICE_STOP -> {
+                        activeServices.remove(serviceName)?.let { startedAt ->
+                            val elapsed = (event.timeStamp - startedAt).coerceAtLeast(0L)
+                            durations[serviceName] = (durations[serviceName] ?: 0L) + elapsed
+                        }
+                    }
                 }
-                mediaStatus.text = "Sessions multimédias détectées :\n" + lines.joinToString("\n")
+            }
+
+            activeServices.forEach { (serviceName, startedAt) ->
+                val elapsed = (now - startedAt).coerceAtLeast(0L)
+                durations[serviceName] = (durations[serviceName] ?: 0L) + elapsed
+            }
+
+            if (durations.isEmpty()) {
+                mediaStatus.text =
+                    "Services Deezer : aucun événement de service au premier plan détecté depuis minuit. " +
+                    "Lance Deezer et actualise pendant la lecture."
+            } else {
+                val lines = durations.entries
+                    .sortedByDescending { it.value }
+                    .map { (serviceName, elapsed) ->
+                        val state = if (serviceName in activeServices) "ENCORE ACTIF" else "terminé"
+                        "$serviceName : ${formatDuration(elapsed)} ($state)"
+                    }
+                mediaStatus.text =
+                    "Services Deezer détectés depuis minuit :\\n" +
+                    lines.joinToString("\\n") +
+                    "\\n\\nAttention : durée de service Android, pas une mesure certaine de l'écoute audio."
             }
         }.onFailure {
-            mediaStatus.text = "Lecture des sessions multimédias impossible : " + it.javaClass.simpleName
+            mediaStatus.text = "Lecture des événements Deezer impossible : " + it.javaClass.simpleName
         }
     }
 
