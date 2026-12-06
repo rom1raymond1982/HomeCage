@@ -382,6 +382,7 @@ class MainActivity : Activity() {
         content.addView(internetPinSection())
         content.addView(timeTrackingDiagnosticSection())
         content.addView(screenTimeRulesSection())
+        content.addView(appTimeLimitsSection(selectedPackages))
         content.addView(internetWhitelistSection(selectedWebDomains))
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
 
@@ -610,6 +611,72 @@ class MainActivity : Activity() {
         }
         refreshDisplay()
         return section("Règles de temps d'écran", container)
+    }
+
+    private fun appTimeLimitsSection(selectedPackages: Set<String>): View {
+        val selectedApps = launchableApps.filter { it.packageName in selectedPackages }
+        val fields = linkedMapOf<String, EditText>()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        container.addView(infoText(
+            "Définis ici une durée maximale quotidienne pour chaque application autorisée. " +
+                "Laisse le champ vide ou saisis 0 pour ne pas appliquer de limite. " +
+                "Ces plafonds sont enregistrés séparément du plafond global."
+        ))
+
+        if (selectedApps.isEmpty()) {
+            container.addView(infoText(
+                "Aucune application n'est actuellement autorisée. " +
+                    "Coche d'abord les applications dans la liste en bas de cet écran."
+            ), matchWrapParams(top = 8))
+        } else {
+            selectedApps.forEach { app ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(8), 0, dp(4))
+                }
+                row.addView(TextView(this).apply {
+                    text = app.label
+                    textSize = 15f
+                    setTextColor(COLOR_TEXT)
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+                val input = EditText(this).apply {
+                    hint = "Limite quotidienne en minutes (0 = aucune)"
+                    inputType = InputType.TYPE_CLASS_NUMBER
+                    setSingleLine(true)
+                    val current = preferences.getDailyAppLimitMinutes(app.packageName)
+                    setText(if (current > 0) current.toString() else "")
+                }
+                fields[app.packageName] = input
+                row.addView(input, matchWrapParams(top = 2))
+                container.addView(row, matchWrapParams(top = 4))
+            }
+        }
+
+        val saveButton = adminActionButton("Enregistrer les limites par application") {
+            val parsed = fields.mapValues { (_, input) ->
+                val raw = input.text.toString().trim()
+                if (raw.isEmpty()) 0 else raw.toIntOrNull() ?: -1
+            }
+            val invalid = fields.entries.firstOrNull { (packageName, _) ->
+                val value = parsed[packageName] ?: 0
+                value !in 0..720
+            }
+            if (invalid != null) {
+                invalid.value.error = "Saisis une durée entre 1 et 720 minutes, ou laisse vide."
+                return@adminActionButton
+            }
+
+            parsed.forEach { (packageName, minutes) ->
+                preferences.setDailyAppLimitMinutes(packageName, minutes)
+            }
+            Toast.makeText(this, "Limites par application enregistrées", Toast.LENGTH_SHORT).show()
+        }
+        container.addView(saveButton, matchWrapParams(top = 10))
+        return section("Limites quotidiennes par application", container)
     }
 
     private fun getScreenUsableDurationToday(): Long? {
