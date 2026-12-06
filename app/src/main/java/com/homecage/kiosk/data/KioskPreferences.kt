@@ -58,6 +58,15 @@ class KioskPreferences(private val context: Context) {
         AppLocaleManager.setSelectedLanguageTag(context, tag)
     }
 
+    fun getDailyScreenLimitMinutes(): Int =
+        preferences.getInt(KEY_DAILY_SCREEN_LIMIT_MINUTES, 0)
+
+    fun setDailyScreenLimitMinutes(minutes: Int) {
+        preferences.edit()
+            .putInt(KEY_DAILY_SCREEN_LIMIT_MINUTES, minutes.coerceIn(0, 720))
+            .apply()
+    }
+
     fun isLockdownEnabled(): Boolean =
         preferences.getBoolean(KEY_LOCKDOWN_ENABLED, false)
 
@@ -166,6 +175,7 @@ class KioskPreferences(private val context: Context) {
         const val KEY_INTERNET_PIN_HASH = "internet_pin_hash"
         const val KEY_ADMIN_SESSION_UNTIL = "admin_session_until"
         const val KEY_LOCKDOWN_ENABLED = "lockdown_enabled"
+        const val KEY_DAILY_SCREEN_LIMIT_MINUTES = "daily_screen_limit_minutes"
         const val ADMIN_SESSION_DURATION_MS = 5 * 60 * 1000L
         const val PIN_HASH_ITERATIONS = 80_000
         const val PIN_HASH_BITS = 256
