@@ -616,6 +616,7 @@ class MainActivity : Activity() {
     private fun appTimeLimitsSection(selectedPackages: Set<String>): View {
         val selectedApps = launchableApps.filter { it.packageName in selectedPackages }
         val fields = linkedMapOf<String, EditText>()
+        val usageLabels = linkedMapOf<String, TextView>()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -652,7 +653,29 @@ class MainActivity : Activity() {
                 }
                 fields[app.packageName] = input
                 row.addView(input, matchWrapParams(top = 2))
+                val usageLabel = infoText("Utilisé aujourd'hui : calcul en cours…")
+                usageLabels[app.packageName] = usageLabel
+                row.addView(usageLabel, matchWrapParams(top = 2))
                 container.addView(row, matchWrapParams(top = 4))
+            }
+        }
+
+        fun refreshAppUsage() {
+            val durations = getAppForegroundDurationsToday()
+            usageLabels.forEach { (packageName, label) ->
+                if (durations == null) {
+                    label.text = "Temps utilisé indisponible : autorise l'accès aux statistiques d'utilisation."
+                } else {
+                    val used = durations[packageName] ?: 0L
+                    val limit = preferences.getDailyAppLimitMinutes(packageName)
+                    label.text = if (limit > 0) {
+                        val remaining = (limit * 60_000L - used).coerceAtLeast(0L)
+                        "Utilisé aujourd'hui : ${formatDuration(used)} sur $limit min. " +
+                            if (remaining > 0L) "Restant : ${formatDuration(remaining)}." else "Limite atteinte."
+                    } else {
+                        "Utilisé aujourd'hui : ${formatDuration(used)}. Aucune limite."
+                    }
+                }
             }
         }
 
@@ -676,7 +699,81 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Limites par application enregistrées", Toast.LENGTH_SHORT).show()
         }
         container.addView(saveButton, matchWrapParams(top = 10))
+        container.addView(adminActionButton("Actualiser le temps par application") {
+            refreshAppUsage()
+        }, matchWrapParams(top = 6))
+        refreshAppUsage()
         return section("Limites quotidiennes par application", container)
+    }
+
+    private fun getAppForegroundDurationsToday(): Map<String, Long>? {
+        if (!hasUsageStatsAccess()) return null
+
+        val now = System.currentTimeMillis()
+        val dayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        return runCatching {
+            val manager = getSystemService(UsageStatsManager::class.java)
+            val events = manager.queryEvents(dayStart, now)
+            val event = UsageEvents.Event()
+            val durations = mutableMapOf<String, Long>()
+            val resumedActivities = mutableMapOf<String, MutableSet<String>>()
+            val foregroundSince = mutableMapOf<String, Long>()
+
+            fun addInterval(packageName: String, from: Long, until: Long) {
+                if (until > from) {
+                    durations[packageName] = (durations[packageName] ?: 0L) + (until - from)
+                }
+            }
+
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val packageName = event.packageName.orEmpty()
+                if (packageName.isBlank()) continue
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val activityName = event.className ?: packageName
+                    val activeForPackage = resumedActivities.getOrPut(packageName) { mutableSetOf() }
+                    when (event.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED -> {
+                            val wasEmpty = activeForPackage.isEmpty()
+                            activeForPackage.add(activityName)
+                            if (wasEmpty && activeForPackage.isNotEmpty()) {
+                                foregroundSince[packageName] = event.timeStamp
+                            }
+                        }
+                        UsageEvents.Event.ACTIVITY_PAUSED -> {
+                            activeForPackage.remove(activityName)
+                            if (activeForPackage.isEmpty()) {
+                                resumedActivities.remove(packageName)
+                                foregroundSince.remove(packageName)?.let { started ->
+                                    addInterval(packageName, started, event.timeStamp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    when (event.eventType) {
+                        UsageEvents.Event.MOVE_TO_FOREGROUND ->
+                            foregroundSince[packageName] = event.timeStamp
+                        UsageEvents.Event.MOVE_TO_BACKGROUND ->
+                            foregroundSince.remove(packageName)?.let { started ->
+                                addInterval(packageName, started, event.timeStamp)
+                            }
+                    }
+                }
+            }
+
+            foregroundSince.forEach { (packageName, started) ->
+                addInterval(packageName, started, now)
+            }
+            durations
+        }.getOrNull()
     }
 
     private fun getScreenUsableDurationToday(): Long? {
