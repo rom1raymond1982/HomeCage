@@ -67,6 +67,18 @@ class KioskPreferences(private val context: Context) {
             .apply()
     }
 
+    fun getDailyAppLimitMinutes(packageName: String): Int =
+        preferences.getInt(KEY_APP_DAILY_LIMIT_PREFIX + packageName, 0)
+
+    fun setDailyAppLimitMinutes(packageName: String, minutes: Int) {
+        val key = KEY_APP_DAILY_LIMIT_PREFIX + packageName
+        if (minutes <= 0) {
+            preferences.edit().remove(key).apply()
+        } else {
+            preferences.edit().putInt(key, minutes.coerceIn(1, 720)).apply()
+        }
+    }
+
     fun isLockdownEnabled(): Boolean =
         preferences.getBoolean(KEY_LOCKDOWN_ENABLED, false)
 
@@ -176,6 +188,7 @@ class KioskPreferences(private val context: Context) {
         const val KEY_ADMIN_SESSION_UNTIL = "admin_session_until"
         const val KEY_LOCKDOWN_ENABLED = "lockdown_enabled"
         const val KEY_DAILY_SCREEN_LIMIT_MINUTES = "daily_screen_limit_minutes"
+        const val KEY_APP_DAILY_LIMIT_PREFIX = "app_daily_limit_minutes_"
         const val ADMIN_SESSION_DURATION_MS = 5 * 60 * 1000L
         const val PIN_HASH_ITERATIONS = 80_000
         const val PIN_HASH_BITS = 256
