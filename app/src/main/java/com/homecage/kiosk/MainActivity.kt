@@ -556,10 +556,28 @@ class MainActivity : Activity() {
             setText(if (enabled) savedLimit.toString() else "")
             setSelection(text.length)
         }
-        val status = infoText(
-            if (enabled) "Plafond actuellement enregistré : $savedLimit min par jour."
-            else "Aucun plafond quotidien n'est configuré."
-        )
+        val status = infoText("")
+        fun refreshDisplay() {
+            val usedMillis = getScreenUsableDurationToday()
+            if (usedMillis == null) {
+                status.text = "Temps consommé indisponible. Vérifie que l'accès aux statistiques d'utilisation est autorisé."
+                return
+            }
+            val usedText = formatDuration(usedMillis)
+            val limit = preferences.getDailyScreenLimitMinutes()
+            status.text = if (limit > 0) {
+                val remainingMillis = (limit * 60_000L - usedMillis).coerceAtLeast(0L)
+                "Consommé aujourd'hui : $usedText sur $limit min.\n" +
+                    if (remainingMillis > 0L) {
+                        "Temps restant : " + formatDuration(remainingMillis) + "."
+                    } else {
+                        "Plafond quotidien atteint."
+                    }
+            } else {
+                "Temps consommé aujourd'hui : $usedText. Aucun plafond quotidien n'est activé."
+            }
+        }
+
         val saveButton = adminActionButton("Enregistrer le plafond") {
             val minutes = minutesInput.text.toString().trim().toIntOrNull()
             if (enabledCheck.isChecked && (minutes == null || minutes !in 1..720)) {
@@ -569,28 +587,94 @@ class MainActivity : Activity() {
 
             val value = if (enabledCheck.isChecked) minutes!! else 0
             preferences.setDailyScreenLimitMinutes(value)
-            status.text = if (value > 0) {
-                "Plafond enregistré : $value min par jour."
-            } else {
-                "Plafond quotidien désactivé."
-            }
             Toast.makeText(this, "Paramètre enregistré", Toast.LENGTH_SHORT).show()
+            refreshDisplay()
+        }
+        val refreshButton = adminActionButton("Actualiser le temps consommé") {
+            refreshDisplay()
         }
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(infoText(
-                "Ce réglage prépare la limite de temps d'écran : il mesure l'écran allumé et déverrouillé. " +
+                "Le temps consommé correspond à l'écran allumé et déverrouillé. " +
                     "L'écoute Deezer écran éteint reste indépendante et n'est pas incluse. " +
-                    "Le blocage automatique n'est pas encore activé à cette étape."
+                    "Cette étape affiche le temps restant, sans encore bloquer l'appareil."
             ))
             addView(enabledCheck, matchWrapParams(top = 8))
             addView(infoText("Durée maximale par jour (minutes)"), matchWrapParams(top = 8))
             addView(minutesInput, matchWrapParams(top = 2))
             addView(status, matchWrapParams(top = 8))
             addView(saveButton, matchWrapParams(top = 8))
+            addView(refreshButton, matchWrapParams(top = 4))
         }
+        refreshDisplay()
         return section("Règles de temps d'écran", container)
+    }
+
+    private fun getScreenUsableDurationToday(): Long? {
+        if (!hasUsageStatsAccess()) return null
+
+        val now = System.currentTimeMillis()
+        val windowStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val queryStart = windowStart - 24L * 60L * 60L * 1000L
+
+        return runCatching {
+            val manager = getSystemService(UsageStatsManager::class.java)
+            val events = manager.queryEvents(queryStart, now)
+            val event = UsageEvents.Event()
+            var screenInteractive = false
+            var deviceUnlocked = false
+            var screenUsableSince: Long? = null
+            var screenUsableDuration = 0L
+
+            fun updateScreenInterval(timestamp: Long) {
+                val shouldCount = screenInteractive && deviceUnlocked
+                if (shouldCount && screenUsableSince == null) {
+                    screenUsableSince = timestamp
+                } else if (!shouldCount && screenUsableSince != null) {
+                    val from = screenUsableSince!!
+                    val clippedStart = maxOf(from, windowStart)
+                    val clippedEnd = minOf(timestamp, now)
+                    if (clippedEnd > clippedStart) screenUsableDuration += clippedEnd - clippedStart
+                    screenUsableSince = null
+                }
+            }
+
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                when (event.eventType) {
+                    UsageEvents.Event.SCREEN_INTERACTIVE -> {
+                        screenInteractive = true
+                        updateScreenInterval(event.timeStamp)
+                    }
+                    UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
+                        screenInteractive = false
+                        updateScreenInterval(event.timeStamp)
+                    }
+                    UsageEvents.Event.KEYGUARD_HIDDEN -> {
+                        deviceUnlocked = true
+                        updateScreenInterval(event.timeStamp)
+                    }
+                    UsageEvents.Event.KEYGUARD_SHOWN -> {
+                        deviceUnlocked = false
+                        updateScreenInterval(event.timeStamp)
+                    }
+                }
+            }
+
+            updateScreenInterval(now)
+            screenUsableSince?.let { since ->
+                val clippedStart = maxOf(since, windowStart)
+                if (now > clippedStart) screenUsableDuration += now - clippedStart
+            }
+            screenUsableDuration
+        }.getOrNull()
     }
 
     private fun timeTrackingDiagnosticSection(): View {
