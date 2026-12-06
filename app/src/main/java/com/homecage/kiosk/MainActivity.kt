@@ -381,6 +381,7 @@ class MainActivity : Activity() {
         content.addView(pinSection())
         content.addView(internetPinSection())
         content.addView(timeTrackingDiagnosticSection())
+        content.addView(screenTimeRulesSection())
         content.addView(internetWhitelistSection(selectedWebDomains))
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
 
@@ -536,6 +537,60 @@ class MainActivity : Activity() {
             component?.packageName == expected.packageName &&
                 component.className == expected.className
         }
+    }
+
+    private fun screenTimeRulesSection(): View {
+        val savedLimit = preferences.getDailyScreenLimitMinutes()
+        val enabled = savedLimit > 0
+
+        val enabledCheck = CheckBox(this).apply {
+            text = "Activer le plafond quotidien"
+            isChecked = enabled
+            textSize = 14f
+            setTextColor(COLOR_TEXT)
+        }
+        val minutesInput = EditText(this).apply {
+            hint = "Ex. : 120"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            singleLine = true
+            setText(if (enabled) savedLimit.toString() else "")
+            setSelection(text.length)
+        }
+        val status = infoText(
+            if (enabled) "Plafond actuellement enregistré : $savedLimit min par jour."
+            else "Aucun plafond quotidien n'est configuré."
+        )
+        val saveButton = adminActionButton("Enregistrer le plafond") {
+            val minutes = minutesInput.text.toString().trim().toIntOrNull()
+            if (enabledCheck.isChecked && (minutes == null || minutes !in 1..720)) {
+                minutesInput.error = "Saisis une durée entre 1 et 720 minutes."
+                return@adminActionButton
+            }
+
+            val value = if (enabledCheck.isChecked) minutes!! else 0
+            preferences.setDailyScreenLimitMinutes(value)
+            status.text = if (value > 0) {
+                "Plafond enregistré : $value min par jour."
+            } else {
+                "Plafond quotidien désactivé."
+            }
+            Toast.makeText(this, "Paramètre enregistré", Toast.LENGTH_SHORT).show()
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(
+                "Ce réglage prépare la limite de temps d'écran : il mesure l'écran allumé et déverrouillé. " +
+                    "L'écoute Deezer écran éteint reste indépendante et n'est pas incluse. " +
+                    "Le blocage automatique n'est pas encore activé à cette étape."
+            ))
+            addView(enabledCheck, matchWrapParams(top = 8))
+            addView(infoText("Durée maximale par jour (minutes)"), matchWrapParams(top = 8))
+            addView(minutesInput, matchWrapParams(top = 2))
+            addView(status, matchWrapParams(top = 8))
+            addView(saveButton, matchWrapParams(top = 8))
+        }
+        return section("Règles de temps d'écran", container)
     }
 
     private fun timeTrackingDiagnosticSection(): View {
