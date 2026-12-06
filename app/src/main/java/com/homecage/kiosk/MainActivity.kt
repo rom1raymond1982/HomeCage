@@ -552,7 +552,7 @@ class MainActivity : Activity() {
         val minutesInput = EditText(this).apply {
             hint = "Ex. : 120"
             inputType = InputType.TYPE_CLASS_NUMBER
-            singleLine = true
+            setSingleLine(true)
             setText(if (enabled) savedLimit.toString() else "")
             setSelection(text.length)
         }
