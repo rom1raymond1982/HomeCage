@@ -651,6 +651,7 @@ class MainActivity : Activity() {
 
             preferences.setWeekdayScreenLimitMinutes(weekday)
             preferences.setWeekendScreenLimitMinutes(weekend)
+            ScreenTimeWarningService.resetWarningState(this)
             ensureScreenTimeWarningMonitoring()
             Toast.makeText(this, "Plafonds enregistrés", Toast.LENGTH_SHORT).show()
             refreshDisplay()
