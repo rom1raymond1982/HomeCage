@@ -67,6 +67,24 @@ class KioskPreferences(private val context: Context) {
             .apply()
     }
 
+    fun getWeekdayScreenLimitMinutes(): Int =
+        preferences.getInt(KEY_WEEKDAY_SCREEN_LIMIT_MINUTES, getDailyScreenLimitMinutes())
+
+    fun setWeekdayScreenLimitMinutes(minutes: Int) {
+        preferences.edit()
+            .putInt(KEY_WEEKDAY_SCREEN_LIMIT_MINUTES, minutes.coerceIn(0, 720))
+            .apply()
+    }
+
+    fun getWeekendScreenLimitMinutes(): Int =
+        preferences.getInt(KEY_WEEKEND_SCREEN_LIMIT_MINUTES, getDailyScreenLimitMinutes())
+
+    fun setWeekendScreenLimitMinutes(minutes: Int) {
+        preferences.edit()
+            .putInt(KEY_WEEKEND_SCREEN_LIMIT_MINUTES, minutes.coerceIn(0, 720))
+            .apply()
+    }
+
     fun getDailyAppLimitMinutes(packageName: String): Int =
         preferences.getInt(KEY_APP_DAILY_LIMIT_PREFIX + packageName, 0)
 
@@ -188,6 +206,8 @@ class KioskPreferences(private val context: Context) {
         const val KEY_ADMIN_SESSION_UNTIL = "admin_session_until"
         const val KEY_LOCKDOWN_ENABLED = "lockdown_enabled"
         const val KEY_DAILY_SCREEN_LIMIT_MINUTES = "daily_screen_limit_minutes"
+        const val KEY_WEEKDAY_SCREEN_LIMIT_MINUTES = "weekday_screen_limit_minutes"
+        const val KEY_WEEKEND_SCREEN_LIMIT_MINUTES = "weekend_screen_limit_minutes"
         const val KEY_APP_DAILY_LIMIT_PREFIX = "app_daily_limit_minutes_"
         const val ADMIN_SESSION_DURATION_MS = 5 * 60 * 1000L
         const val PIN_HASH_ITERATIONS = 80_000
