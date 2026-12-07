@@ -541,54 +541,72 @@ class MainActivity : Activity() {
     }
 
     private fun screenTimeRulesSection(): View {
-        val savedLimit = preferences.getDailyScreenLimitMinutes()
-        val enabled = savedLimit > 0
-
-        val enabledCheck = CheckBox(this).apply {
-            text = "Activer le plafond quotidien"
-            isChecked = enabled
-            textSize = 14f
-            setTextColor(COLOR_TEXT)
-        }
-        val minutesInput = EditText(this).apply {
-            hint = "Ex. : 120"
+        val weekdayInput = EditText(this).apply {
+            hint = "Ex. : 120 (0 = aucune limite)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine(true)
-            setText(if (enabled) savedLimit.toString() else "")
-            setSelection(text.length)
+            val saved = preferences.getWeekdayScreenLimitMinutes()
+            setText(if (saved > 0) saved.toString() else "")
+        }
+        val weekendInput = EditText(this).apply {
+            hint = "Ex. : 180 (0 = aucune limite)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            val saved = preferences.getWeekendScreenLimitMinutes()
+            setText(if (saved > 0) saved.toString() else "")
         }
         val status = infoText("")
+
         fun refreshDisplay() {
             val usedMillis = getScreenUsableDurationToday()
             if (usedMillis == null) {
                 status.text = "Temps consommé indisponible. Vérifie que l'accès aux statistiques d'utilisation est autorisé."
                 return
             }
+
+            val today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+            val isWeekend = today == Calendar.SATURDAY || today == Calendar.SUNDAY
+            val limit = if (isWeekend) {
+                preferences.getWeekendScreenLimitMinutes()
+            } else {
+                preferences.getWeekdayScreenLimitMinutes()
+            }
+            val dayType = if (isWeekend) "week-end" else "jour d'école"
             val usedText = formatDuration(usedMillis)
-            val limit = preferences.getDailyScreenLimitMinutes()
             status.text = if (limit > 0) {
                 val remainingMillis = (limit * 60_000L - usedMillis).coerceAtLeast(0L)
-                "Consommé aujourd'hui : $usedText sur $limit min.\n" +
+                "Aujourd'hui ($dayType) : $usedText sur $limit min.\\n" +
                     if (remainingMillis > 0L) {
                         "Temps restant : " + formatDuration(remainingMillis) + "."
                     } else {
                         "Plafond quotidien atteint."
                     }
             } else {
-                "Temps consommé aujourd'hui : $usedText. Aucun plafond quotidien n'est activé."
+                "Aujourd'hui ($dayType) : $usedText consommées. Aucun plafond n'est activé."
             }
         }
 
-        val saveButton = adminActionButton("Enregistrer le plafond") {
-            val minutes = minutesInput.text.toString().trim().toIntOrNull()
-            if (enabledCheck.isChecked && (minutes == null || minutes !in 1..720)) {
-                minutesInput.error = "Saisis une durée entre 1 et 720 minutes."
+        val saveButton = adminActionButton("Enregistrer les plafonds") {
+            fun parseLimit(input: EditText): Int? {
+                val raw = input.text.toString().trim()
+                if (raw.isEmpty()) return 0
+                return raw.toIntOrNull()?.takeIf { it in 0..720 }
+            }
+
+            val weekday = parseLimit(weekdayInput)
+            if (weekday == null) {
+                weekdayInput.error = "Saisis une durée entre 0 et 720 minutes."
+                return@adminActionButton
+            }
+            val weekend = parseLimit(weekendInput)
+            if (weekend == null) {
+                weekendInput.error = "Saisis une durée entre 0 et 720 minutes."
                 return@adminActionButton
             }
 
-            val value = if (enabledCheck.isChecked) minutes!! else 0
-            preferences.setDailyScreenLimitMinutes(value)
-            Toast.makeText(this, "Paramètre enregistré", Toast.LENGTH_SHORT).show()
+            preferences.setWeekdayScreenLimitMinutes(weekday)
+            preferences.setWeekendScreenLimitMinutes(weekend)
+            Toast.makeText(this, "Plafonds enregistrés", Toast.LENGTH_SHORT).show()
             refreshDisplay()
         }
         val refreshButton = adminActionButton("Actualiser le temps consommé") {
@@ -600,11 +618,13 @@ class MainActivity : Activity() {
             addView(infoText(
                 "Le temps consommé correspond à l'écran allumé et déverrouillé. " +
                     "L'écoute Deezer écran éteint reste indépendante et n'est pas incluse. " +
-                    "Cette étape affiche le temps restant, sans encore bloquer l'appareil."
+                    "Ces plafonds affichent le temps restant, sans encore bloquer l'appareil. " +
+                    "Laisse un champ vide ou saisis 0 pour ne pas appliquer de limite."
             ))
-            addView(enabledCheck, matchWrapParams(top = 8))
-            addView(infoText("Durée maximale par jour (minutes)"), matchWrapParams(top = 8))
-            addView(minutesInput, matchWrapParams(top = 2))
+            addView(infoText("Du lundi au vendredi (minutes)"), matchWrapParams(top = 8))
+            addView(weekdayInput, matchWrapParams(top = 2))
+            addView(infoText("Samedi et dimanche (minutes)"), matchWrapParams(top = 8))
+            addView(weekendInput, matchWrapParams(top = 2))
             addView(status, matchWrapParams(top = 8))
             addView(saveButton, matchWrapParams(top = 8))
             addView(refreshButton, matchWrapParams(top = 4))
