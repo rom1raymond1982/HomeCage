@@ -571,11 +571,11 @@ class MainActivity : Activity() {
             } else {
                 preferences.getWeekdayScreenLimitMinutes()
             }
-            val dayType = if (isWeekend) "week-end" else "jour d'école"
+            val dayType = if (isWeekend) "week-end" else "jour de semaine"
             val usedText = formatDuration(usedMillis)
             status.text = if (limit > 0) {
                 val remainingMillis = (limit * 60_000L - usedMillis).coerceAtLeast(0L)
-                "Aujourd'hui ($dayType) : $usedText sur $limit min.\\n" +
+                "Aujourd'hui ($dayType) : $usedText sur $limit min.\n" +
                     if (remainingMillis > 0L) {
                         "Temps restant : " + formatDuration(remainingMillis) + "."
                     } else {
