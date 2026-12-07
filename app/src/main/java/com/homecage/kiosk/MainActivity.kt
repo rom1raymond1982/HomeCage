@@ -45,6 +45,7 @@ import com.homecage.kiosk.data.LaunchableApp
 import com.homecage.kiosk.locale.AppLocaleManager
 import com.homecage.kiosk.protection.KioskAccessibilityService
 import com.homecage.kiosk.ui.HomeCageColors
+import com.homecage.kiosk.time.ScreenTimeWarningService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
             if (!preferences.isAdminSessionUnlocked()) {
                 policyManager.startLockTaskIfReady(this)
             }
+            ensureScreenTimeWarningMonitoring()
         }
     }
 
@@ -540,6 +542,50 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun ensureScreenTimeWarningMonitoring() {
+        val day = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        val limit = if (day == Calendar.SATURDAY || day == Calendar.SUNDAY) {
+            preferences.getWeekendScreenLimitMinutes()
+        } else {
+            preferences.getWeekdayScreenLimitMinutes()
+        }
+        val serviceIntent = Intent(this, ScreenTimeWarningService::class.java)
+
+        if (limit <= 0) {
+            stopService(serviceIntent)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            val permissionPrefs = getSharedPreferences("homey_notification_permission", MODE_PRIVATE)
+            if (!permissionPrefs.getBoolean("requested", false)) {
+                permissionPrefs.edit().putBoolean("requested", true).apply()
+                requestPermissions(
+                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                    REQUEST_NOTIFICATION_PERMISSION
+                )
+            }
+        }
+
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+        }.onFailure {
+            Toast.makeText(
+                this,
+                "Le suivi en arrière-plan n'a pas pu démarrer.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun screenTimeRulesSection(): View {
         val weekdayInput = EditText(this).apply {
             hint = "Ex. : 120 (0 = aucune limite)"
@@ -606,6 +652,7 @@ class MainActivity : Activity() {
 
             preferences.setWeekdayScreenLimitMinutes(weekday)
             preferences.setWeekendScreenLimitMinutes(weekend)
+            ensureScreenTimeWarningMonitoring()
             Toast.makeText(this, "Plafonds enregistrés", Toast.LENGTH_SHORT).show()
             refreshDisplay()
         }
@@ -1849,6 +1896,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
+        const val REQUEST_NOTIFICATION_PERMISSION = 7401
         const val STATUS_SEPARATOR = "\u00b7"
         val COLOR_BACKGROUND: Int = Color.rgb(255, 249, 243)
         val COLOR_SURFACE: Int = Color.rgb(255, 255, 255)
