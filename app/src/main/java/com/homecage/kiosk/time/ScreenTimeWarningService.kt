@@ -167,8 +167,15 @@ class ScreenTimeWarningService : Service() {
         notificationManager.notify(id, notification)
     }
 
-    private companion object {
-        const val TRACKING_CHANNEL_ID = "screen_time_tracking"
+    companion object {
+        fun resetWarningState(context: Context) {
+            context.getSharedPreferences(WARNING_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply()
+        }
+
+        private const val TRACKING_CHANNEL_ID = "screen_time_tracking"
         const val WARNING_CHANNEL_ID = "screen_time_warnings"
         const val TRACKING_NOTIFICATION_ID = 4100
         const val TEN_MINUTE_NOTIFICATION_ID = 4101
