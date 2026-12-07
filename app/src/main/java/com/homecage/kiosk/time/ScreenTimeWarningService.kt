@@ -1,13 +1,10 @@
 package com.homecage.kiosk.time
 
-import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -15,10 +12,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.Process
 import com.homecage.kiosk.MainActivity
 import com.homecage.kiosk.R
 import com.homecage.kiosk.data.KioskPreferences
+import com.homecage.kiosk.time.ScreenTimeUsage
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -109,87 +106,11 @@ class ScreenTimeWarningService : Service() {
         }
     }
 
-    private fun hasUsageStatsAccess(): Boolean {
-        val appOps = getSystemService(AppOpsManager::class.java) ?: return false
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                packageName
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                packageName
-            )
-        }
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
+    private fun hasUsageStatsAccess(): Boolean =
+        ScreenTimeUsage.hasUsageStatsAccess(this)
 
-    private fun getScreenUsableDurationToday(): Long? {
-        val now = System.currentTimeMillis()
-        val windowStart = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val queryStart = windowStart - 24L * 60L * 60L * 1000L
-
-        return runCatching {
-            val manager = getSystemService(UsageStatsManager::class.java)
-            val events = manager.queryEvents(queryStart, now)
-            val event = UsageEvents.Event()
-            var screenInteractive = false
-            var deviceUnlocked = false
-            var screenUsableSince: Long? = null
-            var duration = 0L
-
-            fun updateInterval(timestamp: Long) {
-                val shouldCount = screenInteractive && deviceUnlocked
-                if (shouldCount && screenUsableSince == null) {
-                    screenUsableSince = timestamp
-                } else if (!shouldCount && screenUsableSince != null) {
-                    val from = screenUsableSince!!
-                    val clippedStart = maxOf(from, windowStart)
-                    val clippedEnd = minOf(timestamp, now)
-                    if (clippedEnd > clippedStart) duration += clippedEnd - clippedStart
-                    screenUsableSince = null
-                }
-            }
-
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event)
-                when (event.eventType) {
-                    UsageEvents.Event.SCREEN_INTERACTIVE -> {
-                        screenInteractive = true
-                        updateInterval(event.timeStamp)
-                    }
-                    UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                        screenInteractive = false
-                        updateInterval(event.timeStamp)
-                    }
-                    UsageEvents.Event.KEYGUARD_HIDDEN -> {
-                        deviceUnlocked = true
-                        updateInterval(event.timeStamp)
-                    }
-                    UsageEvents.Event.KEYGUARD_SHOWN -> {
-                        deviceUnlocked = false
-                        updateInterval(event.timeStamp)
-                    }
-                }
-            }
-
-            updateInterval(now)
-            screenUsableSince?.let { since ->
-                val clippedStart = maxOf(since, windowStart)
-                if (now > clippedStart) duration += now - clippedStart
-            }
-            duration
-        }.getOrNull()
-    }
+    private fun getScreenUsableDurationToday(): Long? =
+        ScreenTimeUsage.getScreenUsableDurationToday(this)
 
     private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
