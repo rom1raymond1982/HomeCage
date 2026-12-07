@@ -2,13 +2,11 @@ package com.homecage.kiosk
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.app.usage.UsageEvents
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
-import android.os.Process
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -46,6 +44,7 @@ import com.homecage.kiosk.locale.AppLocaleManager
 import com.homecage.kiosk.protection.KioskAccessibilityService
 import com.homecage.kiosk.ui.HomeCageColors
 import com.homecage.kiosk.time.ScreenTimeWarningService
+import com.homecage.kiosk.time.ScreenTimeUsage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
@@ -843,70 +842,8 @@ class MainActivity : Activity() {
         }.getOrNull()
     }
 
-    private fun getScreenUsableDurationToday(): Long? {
-        if (!hasUsageStatsAccess()) return null
-
-        val now = System.currentTimeMillis()
-        val windowStart = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val queryStart = windowStart - 24L * 60L * 60L * 1000L
-
-        return runCatching {
-            val manager = getSystemService(UsageStatsManager::class.java)
-            val events = manager.queryEvents(queryStart, now)
-            val event = UsageEvents.Event()
-            var screenInteractive = false
-            var deviceUnlocked = false
-            var screenUsableSince: Long? = null
-            var screenUsableDuration = 0L
-
-            fun updateScreenInterval(timestamp: Long) {
-                val shouldCount = screenInteractive && deviceUnlocked
-                if (shouldCount && screenUsableSince == null) {
-                    screenUsableSince = timestamp
-                } else if (!shouldCount && screenUsableSince != null) {
-                    val from = screenUsableSince!!
-                    val clippedStart = maxOf(from, windowStart)
-                    val clippedEnd = minOf(timestamp, now)
-                    if (clippedEnd > clippedStart) screenUsableDuration += clippedEnd - clippedStart
-                    screenUsableSince = null
-                }
-            }
-
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event)
-                when (event.eventType) {
-                    UsageEvents.Event.SCREEN_INTERACTIVE -> {
-                        screenInteractive = true
-                        updateScreenInterval(event.timeStamp)
-                    }
-                    UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
-                        screenInteractive = false
-                        updateScreenInterval(event.timeStamp)
-                    }
-                    UsageEvents.Event.KEYGUARD_HIDDEN -> {
-                        deviceUnlocked = true
-                        updateScreenInterval(event.timeStamp)
-                    }
-                    UsageEvents.Event.KEYGUARD_SHOWN -> {
-                        deviceUnlocked = false
-                        updateScreenInterval(event.timeStamp)
-                    }
-                }
-            }
-
-            updateScreenInterval(now)
-            screenUsableSince?.let { since ->
-                val clippedStart = maxOf(since, windowStart)
-                if (now > clippedStart) screenUsableDuration += now - clippedStart
-            }
-            screenUsableDuration
-        }.getOrNull()
-    }
+    private fun getScreenUsableDurationToday(): Long? =
+        ScreenTimeUsage.getScreenUsableDurationToday(this)
 
     private fun timeTrackingDiagnosticSection(): View {
         val usageStatus = infoText("")
@@ -946,14 +883,8 @@ class MainActivity : Activity() {
         return section("Diagnostic du temps d'écran et de Deezer", container)
     }
 
-    private fun hasUsageStatsAccess(): Boolean {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        return appOps.checkOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            Process.myUid(),
-            packageName
-        ) == AppOpsManager.MODE_ALLOWED
-    }
+    private fun hasUsageStatsAccess(): Boolean =
+        ScreenTimeUsage.hasUsageStatsAccess(this)
 
     private fun refreshUsageDiagnostic(usageStatus: TextView, screenStatus: TextView) {
         if (!hasUsageStatsAccess()) {
