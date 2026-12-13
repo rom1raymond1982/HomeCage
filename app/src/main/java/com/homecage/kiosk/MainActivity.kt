@@ -49,6 +49,7 @@ import com.homecage.kiosk.time.ScreenTimeHistory
 import com.homecage.kiosk.time.EmailReportSettings
 import com.homecage.kiosk.time.GmailSmtpSender
 import com.homecage.kiosk.time.DailyEmailReport
+import com.homecage.kiosk.time.ExtraTimeHistory
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
@@ -191,6 +192,14 @@ class MainActivity : Activity() {
             }
         )
         content.addView(thirdRow)
+        if (isDailyScreenLimitReached()) {
+            content.addView(
+                adminActionButton("Demander du temps supplémentaire") {
+                    showExtraTimeDurationDialog()
+                },
+                matchWrapParams(top = 14)
+            )
+        }
 
         val launcherScroll = ScrollView(this).apply {
             isFillViewport = false
@@ -473,6 +482,86 @@ class MainActivity : Activity() {
         runCatching {
             startActivity(intent)
         }.isSuccess
+
+    private fun isDailyScreenLimitReached(): Boolean {
+        val today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+        val limit = if (today == Calendar.SATURDAY || today == Calendar.SUNDAY) {
+            preferences.getWeekendScreenLimitMinutes()
+        } else {
+            preferences.getWeekdayScreenLimitMinutes()
+        }
+        if (limit <= 0) return false
+        val used = ScreenTimeUsage.getScreenUsableDurationToday(this) ?: return false
+        val effectiveLimit = (limit + preferences.getExtraTimeMinutesToday()) * 60_000L
+        return used >= effectiveLimit
+    }
+
+    private fun showExtraTimeDurationDialog() {
+        if (!policyManager.isDeviceOwner()) {
+            Toast.makeText(this, "Le blocage effectif nécessite d'abord l'activation du mode Device Owner.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val choices = arrayOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "Autre durée…")
+        AlertDialog.Builder(this)
+            .setTitle("Demander du temps supplémentaire")
+            .setItems(choices) { _, which ->
+                if (which == choices.lastIndex) {
+                    val durationInput = EditText(this).apply {
+                        hint = "Durée en minutes (1 à 120)"
+                        inputType = InputType.TYPE_CLASS_NUMBER
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Durée personnalisée")
+                        .setView(durationInput)
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Continuer") { _, _ ->
+                            val minutes = durationInput.text.toString().toIntOrNull()
+                            if (minutes == null || minutes !in 1..120) {
+                                Toast.makeText(this, "Saisis une durée entre 1 et 120 minutes.", Toast.LENGTH_LONG).show()
+                            } else confirmExtraTimeWithPin(minutes)
+                        }
+                        .show()
+                } else confirmExtraTimeWithPin(listOf(15, 30, 45, 60)[which])
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun confirmExtraTimeWithPin(minutes: Int) {
+        val pinInput = EditText(this).apply {
+            hint = "PIN parental"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Validation parentale")
+            .setMessage("Saisis le PIN parental pour accorder $minutes minutes supplémentaires.")
+            .setView(pinInput)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Valider") { _, _ ->
+                val pin = pinInput.text.toString()
+                Thread {
+                    val valid = runCatching { preferences.verifyPin(pin) }.getOrDefault(false)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (!valid) {
+                            Toast.makeText(this, "PIN incorrect.", Toast.LENGTH_LONG).show()
+                            return@runOnUiThread
+                        }
+                        val granted = runCatching { preferences.grantExtraTimeMinutes(minutes) }.getOrDefault(0)
+                        if (granted <= 0) {
+                            Toast.makeText(this, "Le plafond de temps supplémentaire quotidien est atteint.", Toast.LENGTH_LONG).show()
+                            return@runOnUiThread
+                        }
+                        ExtraTimeHistory.recordGrant(this, granted)
+                        policyManager.setAllowedAppsSuspended(preferences.getAllowedPackages(), false)
+                        Toast.makeText(this, "$granted minutes supplémentaires accordées.", Toast.LENGTH_LONG).show()
+                        showLauncherScreen()
+                    }
+                }.start()
+            }
+            .show()
+    }
 
     private fun launchApp(app: LaunchableApp) {
         if (preferences.isLockdownEnabled()) {
@@ -995,8 +1084,24 @@ class MainActivity : Activity() {
                         "$appLabel : ${formatDuration(duration)}"
                     }
             }
+            val extraGrants = ExtraTimeHistory.getRecentGrants(this, 7)
+            val extraText = if (extraGrants.isEmpty()) {
+                "Aucune prolongation accordée."
+            } else {
+                extraGrants.joinToString("\n") { grant ->
+                    val date = runCatching {
+                        SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(grant.dateKey)
+                    }.getOrNull()
+                    val label = date?.let {
+                        SimpleDateFormat("EEE dd/MM", Locale.getDefault()).format(it)
+                    } ?: grant.dateKey
+                    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(grant.grantedAtMillis))
+                    "$label à $time : +${grant.minutes} min"
+                }
+            }
             historyStatus.text = "Temps d'écran global (7 derniers jours) :\n$dailyText" +
-                "\n\nTemps par application (7 derniers jours, 10 premières) :\n$appText"
+                "\n\nTemps par application (7 derniers jours, 10 premières) :\n$appText" +
+                "\n\nTemps supplémentaire accordé (7 derniers jours) :\n$extraText"
         }
 
         val refreshButton = adminActionButton("Actualiser l'historique") {
