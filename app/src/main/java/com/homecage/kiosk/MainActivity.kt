@@ -377,6 +377,7 @@ class MainActivity : Activity() {
         }
         scrollView.addView(content)
         root.addView(scrollView, weightParams())
+        content.addView(parentalDashboardSection(selectedPackages))
         content.addView(policyStatusSection())
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
@@ -584,6 +585,85 @@ class MainActivity : Activity() {
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    private fun parentalDashboardSection(selectedPackages: Set<String>): View {
+        val dashboardStatus = infoText("")
+
+        fun refreshDashboard() {
+            val usedMillis = getScreenUsableDurationToday()
+            if (usedMillis == null) {
+                dashboardStatus.text =
+                    "Temps d'écran indisponible. Vérifie l'autorisation d'accès aux statistiques d'utilisation."
+                return
+            }
+
+            val today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
+            val isWeekend = today == Calendar.SATURDAY || today == Calendar.SUNDAY
+            val limitMinutes = if (isWeekend) {
+                preferences.getWeekendScreenLimitMinutes()
+            } else {
+                preferences.getWeekdayScreenLimitMinutes()
+            }
+            val remainingMillis = (limitMinutes * 60_000L - usedMillis).coerceAtLeast(0L)
+            val globalSummary = if (limitMinutes > 0) {
+                "Temps d'écran aujourd'hui : ${formatDuration(usedMillis)} sur $limitMinutes min.\n" +
+                    if (remainingMillis > 0L) {
+                        "Temps restant : ${formatDuration(remainingMillis)}."
+                    } else {
+                        "Plafond quotidien atteint."
+                    }
+            } else {
+                "Temps d'écran aujourd'hui : ${formatDuration(usedMillis)}. Aucun plafond global activé."
+            }
+
+            val appDurations = getAppForegroundDurationsToday()
+            val appSummary = if (appDurations == null) {
+                "Temps par application indisponible."
+            } else {
+                val topApps = appDurations.entries
+                    .filter { it.key in selectedPackages && it.value > 0L }
+                    .sortedByDescending { it.value }
+                    .take(5)
+                if (topApps.isEmpty()) {
+                    "Aucune utilisation d'application autorisée enregistrée aujourd'hui."
+                } else {
+                    topApps.joinToString("\n") { (packageName, duration) ->
+                        val app = launchableApps.firstOrNull { it.packageName == packageName }
+                        val label = app?.label ?: packageName
+                        val appLimit = preferences.getDailyAppLimitMinutes(packageName)
+                        val limitText = if (appLimit > 0) {
+                            val appRemaining = (appLimit * 60_000L - duration).coerceAtLeast(0L)
+                            if (appRemaining > 0L) {
+                                " / $appLimit min (reste ${formatDuration(appRemaining)})"
+                            } else {
+                                " / $appLimit min (plafond atteint)"
+                            }
+                        } else {
+                            ""
+                        }
+                        "$label : ${formatDuration(duration)}$limitText"
+                    }
+                }
+            }
+
+            dashboardStatus.text = globalSummary +
+                "\n\nApplications les plus utilisées aujourd'hui :\n$appSummary"
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(
+                "Vue rapide des usages du jour. Les plafonds affichés sont des alertes de suivi : " +
+                    "ils ne bloquent pas encore automatiquement les applications."
+            ))
+            addView(dashboardStatus, matchWrapParams(top = 8))
+            addView(adminActionButton("Actualiser le tableau de bord") {
+                refreshDashboard()
+            }, matchWrapParams(top = 8))
+        }
+        refreshDashboard()
+        return section("Tableau de bord parental", container)
     }
 
     private fun screenTimeRulesSection(): View {
