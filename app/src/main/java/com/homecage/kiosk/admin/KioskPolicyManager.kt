@@ -77,6 +77,18 @@ class KioskPolicyManager(private val context: Context) {
         }
     }
 
+    fun setAllowedAppsSuspended(allowedPackages: Set<String>, suspended: Boolean): List<String> {
+        if (!isDeviceOwner()) return allowedPackages.toList()
+        val packages = allowedPackages
+            .filter { it.isNotBlank() && it != context.packageName }
+            .distinct()
+            .toTypedArray()
+        if (packages.isEmpty()) return emptyList()
+        return runCatching {
+            devicePolicyManager.setPackagesSuspended(adminComponent, packages, suspended)
+        }.getOrElse { packages.toList() }
+    }
+
     fun startLockTaskIfReady(activity: Activity) {
         if (!isDeviceOwner()) return
         if (!devicePolicyManager.isLockTaskPermitted(context.packageName)) return
