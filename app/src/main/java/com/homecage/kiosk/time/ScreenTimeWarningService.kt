@@ -66,10 +66,14 @@ class ScreenTimeWarningService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun checkScreenTime() {
-        val limitMinutes = currentDailyLimitMinutes()
-        if (limitMinutes <= 0 || !hasUsageStatsAccess()) return
+        if (!hasUsageStatsAccess()) return
 
         val usedMillis = getScreenUsableDurationToday() ?: return
+        ScreenTimeHistory.saveToday(this, usedMillis)
+
+        val limitMinutes = currentDailyLimitMinutes()
+        if (limitMinutes <= 0) return
+
         val remainingMillis = limitMinutes * 60_000L - usedMillis
         val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
