@@ -76,8 +76,20 @@ class ScreenTimeWarningService : Service() {
         val prefs = getSharedPreferences(WARNING_PREFS, Context.MODE_PRIVATE)
         val tenMinuteSent = prefs.getString(KEY_TEN_MINUTE_DATE, null) == todayKey
         val twoMinuteSent = prefs.getString(KEY_TWO_MINUTE_DATE, null) == todayKey
+        val expiredSent = prefs.getString(KEY_EXPIRED_DATE, null) == todayKey
 
-        if (remainingMillis <= TWO_MINUTES_MS && !twoMinuteSent) {
+        if (remainingMillis <= 0L && !expiredSent) {
+            prefs.edit()
+                .putString(KEY_TEN_MINUTE_DATE, todayKey)
+                .putString(KEY_TWO_MINUTE_DATE, todayKey)
+                .putString(KEY_EXPIRED_DATE, todayKey)
+                .apply()
+            showWarning(
+                EXPIRED_NOTIFICATION_ID,
+                "Temps d'écran écoulé",
+                "Le plafond quotidien de temps d'écran est atteint."
+            )
+        } else if (remainingMillis <= TWO_MINUTES_MS && !twoMinuteSent) {
             prefs.edit()
                 .putString(KEY_TEN_MINUTE_DATE, todayKey)
                 .putString(KEY_TWO_MINUTE_DATE, todayKey)
@@ -180,11 +192,13 @@ class ScreenTimeWarningService : Service() {
         const val TRACKING_NOTIFICATION_ID = 4100
         const val TEN_MINUTE_NOTIFICATION_ID = 4101
         const val TWO_MINUTE_NOTIFICATION_ID = 4102
+        const val EXPIRED_NOTIFICATION_ID = 4103
         const val CHECK_INTERVAL_MS = 30_000L
         const val TEN_MINUTES_MS = 10 * 60_000L
         const val TWO_MINUTES_MS = 2 * 60_000L
         const val WARNING_PREFS = "screen_time_warning_state"
         const val KEY_TEN_MINUTE_DATE = "ten_minute_warning_date"
         const val KEY_TWO_MINUTE_DATE = "two_minute_warning_date"
+        const val KEY_EXPIRED_DATE = "expired_warning_date"
     }
 }
