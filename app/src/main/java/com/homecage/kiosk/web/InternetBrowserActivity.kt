@@ -236,7 +236,8 @@ class InternetBrowserActivity : Activity() {
     private fun requestParentalPin(onAuthorized: () -> Unit) {
         val input = EditText(this).apply {
             hint = "PIN parental"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             transformationMethod = PasswordTransformationMethod.getInstance()
             setSingleLine(true)
         }
