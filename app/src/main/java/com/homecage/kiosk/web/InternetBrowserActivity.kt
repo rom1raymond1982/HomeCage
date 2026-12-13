@@ -220,18 +220,8 @@ class InternetBrowserActivity : Activity() {
     }
 
     private fun requestInternetPin(onAuthorized: () -> Unit) {
-        if (!preferences.isInternetPinSet()) {
-            Toast.makeText(
-                this,
-                "Configure d'abord un PIN Internet dans Admin",
-                Toast.LENGTH_LONG
-            ).show()
-            finish()
-            return
-        }
-
         val input = EditText(this).apply {
-            hint = "PIN Internet"
+            hint = "PIN parental"
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or
                 android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setSingleLine(true)
@@ -239,7 +229,7 @@ class InternetBrowserActivity : Activity() {
         var authorized = false
         val dialog = AlertDialog.Builder(this)
             .setTitle("Accès Internet")
-            .setMessage("Saisis le PIN Internet pour continuer.")
+            .setMessage("Saisis le PIN parental pour continuer.")
             .setView(input)
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Valider", null)
@@ -258,7 +248,7 @@ class InternetBrowserActivity : Activity() {
                 validateButton.isEnabled = false
                 input.isEnabled = false
                 Thread {
-                    val result = runCatching { preferences.verifyInternetPin(pin) }
+                    val result = runCatching { preferences.verifyPin(pin) }
                     runOnUiThread {
                         if (isFinishing || isDestroyed || !dialog.isShowing) return@runOnUiThread
                         validateButton.isEnabled = true
@@ -276,7 +266,7 @@ class InternetBrowserActivity : Activity() {
                                 dialog.dismiss()
                                 onAuthorized()
                             }
-                            else -> input.error = "PIN Internet incorrect"
+                            else -> input.error = "PIN incorrect"
                         }
                     }
                 }.start()
