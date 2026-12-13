@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import com.homecage.kiosk.MainActivity
+import com.homecage.kiosk.admin.KioskPolicyManager
 import com.homecage.kiosk.R
 import com.homecage.kiosk.data.KioskPreferences
 import com.homecage.kiosk.time.ScreenTimeUsage
@@ -27,6 +28,8 @@ class ScreenTimeWarningService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var preferences: KioskPreferences
+    private lateinit var policyManager: KioskPolicyManager
+    private var lastAppsSuspended: Boolean? = null
     private lateinit var notificationManager: NotificationManager
     private val emailExecutor = Executors.newSingleThreadExecutor()
     private val emailSendInFlight = AtomicBoolean(false)
@@ -41,6 +44,7 @@ class ScreenTimeWarningService : Service() {
     override fun onCreate() {
         super.onCreate()
         preferences = KioskPreferences(this)
+        policyManager = KioskPolicyManager(this)
         notificationManager = getSystemService(NotificationManager::class.java)
         createNotificationChannels()
     }
@@ -80,9 +84,15 @@ class ScreenTimeWarningService : Service() {
         maybeSendDailyEmailReport(usedMillis, appDurations)
 
         val limitMinutes = currentDailyLimitMinutes()
-        if (limitMinutes <= 0) return
+        if (limitMinutes <= 0) {
+            updateAllowedAppsSuspension(false)
+            return
+        }
 
-        val remainingMillis = limitMinutes * 60_000L - usedMillis
+        val effectiveLimitMillis =
+            limitMinutes * 60_000L + preferences.getExtraTimeMinutesToday() * 60_000L
+        val remainingMillis = effectiveLimitMillis - usedMillis
+        updateAllowedAppsSuspension(remainingMillis <= 0L)
         val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
         val prefs = getSharedPreferences(WARNING_PREFS, Context.MODE_PRIVATE)
@@ -170,6 +180,18 @@ class ScreenTimeWarningService : Service() {
     }
 
     private fun packageNameForHomey(): String = packageName
+
+    private fun updateAllowedAppsSuspension(shouldSuspend: Boolean) {
+        if (!policyManager.isDeviceOwner()) return
+        if (lastAppsSuspended == shouldSuspend) return
+        val failedPackages = policyManager.setAllowedAppsSuspended(
+            preferences.getAllowedPackages(),
+            shouldSuspend
+        )
+        if (failedPackages.isEmpty()) {
+            lastAppsSuspended = shouldSuspend
+        }
+    }
 
     private fun currentDailyLimitMinutes(): Int {
         val day = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
