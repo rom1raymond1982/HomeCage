@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.text.method.PasswordTransformationMethod
 import android.view.inputmethod.EditorInfo
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -30,6 +33,12 @@ class InternetBrowserActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // The launcher runs immersive kiosk mode. Restore normal insets for the browser
+        // so its address bar and controls are not laid out underneath the system bars.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
 
         val savedUrl = preferences.getLastBrowserUrl()
         restoreScrollY = preferences.getLastBrowserScrollY()
@@ -192,13 +201,15 @@ class InternetBrowserActivity : Activity() {
         val addressRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(8, 4, 8, 4)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             addView(addressField, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(goButton)
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            setPadding(0, dp(8), 0, dp(4))
             addView(addressRow, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -222,8 +233,8 @@ class InternetBrowserActivity : Activity() {
     private fun requestParentalPin(onAuthorized: () -> Unit) {
         val input = EditText(this).apply {
             hint = "PIN parental"
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
-                android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            transformationMethod = PasswordTransformationMethod.getInstance()
             setSingleLine(true)
         }
         var authorized = false
