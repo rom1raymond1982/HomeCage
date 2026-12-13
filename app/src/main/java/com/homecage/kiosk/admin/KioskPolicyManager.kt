@@ -85,7 +85,7 @@ class KioskPolicyManager(private val context: Context) {
             .toTypedArray()
         if (packages.isEmpty()) return emptyList()
         return runCatching {
-            devicePolicyManager.setPackagesSuspended(adminComponent, packages, suspended)
+            devicePolicyManager.setPackagesSuspended(adminComponent, packages, suspended).toList()
         }.getOrElse { packages.toList() }
     }
 
