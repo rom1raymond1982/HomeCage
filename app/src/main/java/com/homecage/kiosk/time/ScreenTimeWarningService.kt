@@ -70,6 +70,9 @@ class ScreenTimeWarningService : Service() {
 
         val usedMillis = getScreenUsableDurationToday() ?: return
         ScreenTimeHistory.saveToday(this, usedMillis)
+        ScreenTimeUsage.getAppForegroundDurationsToday(this)?.let { appDurations ->
+            ScreenTimeHistory.saveTodayAppDurations(this, appDurations)
+        }
 
         val limitMinutes = currentDailyLimitMinutes()
         if (limitMinutes <= 0) return
