@@ -224,9 +224,9 @@ class InternetBrowserActivity : Activity() {
             ))
         }
 
-        setContentView(root)
-
+        // Do not display the browser until the parental PIN has been validated.
         requestParentalPin {
+            setContentView(root)
             if (restoringSavedPage && !savedUrl.isNullOrBlank()) {
                 webView.loadUrl(savedUrl)
             }
@@ -238,8 +238,8 @@ class InternetBrowserActivity : Activity() {
             hint = "PIN parental"
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or
                 android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            transformationMethod = PasswordTransformationMethod.getInstance()
             setSingleLine(true)
+            transformationMethod = PasswordTransformationMethod.getInstance()
         }
         var authorized = false
         val dialog = AlertDialog.Builder(this)
@@ -291,6 +291,9 @@ class InternetBrowserActivity : Activity() {
             if (!authorized && !isFinishing) finish()
         }
         dialog.show()
+        // Reapply after the dialog attaches the EditText: some device keyboards/themes
+        // reset the transformation while the dialog is being created.
+        input.transformationMethod = PasswordTransformationMethod.getInstance()
     }
 
     override fun onBackPressed() {
