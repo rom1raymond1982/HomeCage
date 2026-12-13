@@ -24,6 +24,77 @@ object ScreenTimeUsage {
         ) == AppOpsManager.MODE_ALLOWED
     }
 
+    fun getAppForegroundDurationsToday(context: Context): Map<String, Long>? {
+        if (!hasUsageStatsAccess(context)) return null
+
+        val now = System.currentTimeMillis()
+        val dayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        return runCatching {
+            val manager = context.getSystemService(UsageStatsManager::class.java)
+                ?: return@runCatching null
+            val events = manager.queryEvents(dayStart, now)
+            val event = UsageEvents.Event()
+            val durations = mutableMapOf<String, Long>()
+            val resumedActivities = mutableMapOf<String, MutableSet<String>>()
+            val foregroundSince = mutableMapOf<String, Long>()
+
+            fun addInterval(packageName: String, from: Long, until: Long) {
+                if (until > from) {
+                    durations[packageName] = (durations[packageName] ?: 0L) + (until - from)
+                }
+            }
+
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val packageName = event.packageName.orEmpty()
+                if (packageName.isBlank()) continue
+
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    val activityName = event.className ?: packageName
+                    val activeForPackage = resumedActivities.getOrPut(packageName) { mutableSetOf() }
+                    when (event.eventType) {
+                        UsageEvents.Event.ACTIVITY_RESUMED -> {
+                            val wasEmpty = activeForPackage.isEmpty()
+                            activeForPackage.add(activityName)
+                            if (wasEmpty && activeForPackage.isNotEmpty()) {
+                                foregroundSince[packageName] = event.timeStamp
+                            }
+                        }
+                        UsageEvents.Event.ACTIVITY_PAUSED -> {
+                            activeForPackage.remove(activityName)
+                            if (activeForPackage.isEmpty()) {
+                                resumedActivities.remove(packageName)
+                                foregroundSince.remove(packageName)?.let { started ->
+                                    addInterval(packageName, started, event.timeStamp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    when (event.eventType) {
+                        UsageEvents.Event.MOVE_TO_FOREGROUND ->
+                            foregroundSince[packageName] = event.timeStamp
+                        UsageEvents.Event.MOVE_TO_BACKGROUND ->
+                            foregroundSince.remove(packageName)?.let { started ->
+                                addInterval(packageName, started, event.timeStamp)
+                            }
+                    }
+                }
+            }
+
+            foregroundSince.forEach { (packageName, started) ->
+                addInterval(packageName, started, now)
+            }
+            durations
+        }.getOrNull()
+    }
+
     fun getScreenUsableDurationToday(context: Context): Long? {
         if (!hasUsageStatsAccess(context)) return null
 
