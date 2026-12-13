@@ -212,14 +212,14 @@ class InternetBrowserActivity : Activity() {
 
         setContentView(root)
 
-        requestInternetPin {
+        requestParentalPin {
             if (restoringSavedPage && !savedUrl.isNullOrBlank()) {
                 webView.loadUrl(savedUrl)
             }
         }
     }
 
-    private fun requestInternetPin(onAuthorized: () -> Unit) {
+    private fun requestParentalPin(onAuthorized: () -> Unit) {
         val input = EditText(this).apply {
             hint = "PIN parental"
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or
