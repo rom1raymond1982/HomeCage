@@ -46,6 +46,9 @@ import com.homecage.kiosk.ui.HomeCageColors
 import com.homecage.kiosk.time.ScreenTimeWarningService
 import com.homecage.kiosk.time.ScreenTimeUsage
 import com.homecage.kiosk.time.ScreenTimeHistory
+import com.homecage.kiosk.time.EmailReportSettings
+import com.homecage.kiosk.time.GmailSmtpSender
+import com.homecage.kiosk.time.DailyEmailReport
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
@@ -378,6 +381,7 @@ class MainActivity : Activity() {
         scrollView.addView(content)
         root.addView(scrollView, weightParams())
         content.addView(parentalDashboardSection(selectedPackages))
+        content.addView(dailyEmailReportSettingsSection())
         content.addView(policyStatusSection())
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
@@ -563,7 +567,7 @@ class MainActivity : Activity() {
         }
         val serviceIntent = Intent(this, ScreenTimeWarningService::class.java)
 
-        if (limit <= 0) {
+        if (limit <= 0 && !EmailReportSettings.isConfigured(this)) {
             stopService(serviceIntent)
             return
         }
@@ -763,6 +767,104 @@ class MainActivity : Activity() {
         }
         refreshDashboard()
         return section("Rapport quotidien parental", container)
+    }
+
+    private fun dailyEmailReportSettingsSection(): View {
+        val addressInput = EditText(this).apply {
+            hint = "Adresse Gmail"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            setSingleLine(true)
+            setText(EmailReportSettings.getAddress(this@MainActivity))
+        }
+        val passwordInput = EditText(this).apply {
+            hint = "Mot de passe d'application Gmail"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val status = infoText(
+            if (EmailReportSettings.isConfigured(this)) {
+                "Gmail configuré. Rapport automatique chaque soir à 20 h 30."
+            } else {
+                "Non configuré. Aucun email ne sera envoyé."
+            }
+        )
+
+        val saveButton = adminActionButton("Enregistrer la configuration Gmail") {
+            val address = addressInput.text.toString().trim()
+            val enteredPassword = passwordInput.text.toString().trim()
+            val password = if (enteredPassword.isNotBlank()) {
+                enteredPassword
+            } else {
+                EmailReportSettings.getPassword(this)
+            }
+
+            runCatching {
+                EmailReportSettings.save(this, address, password)
+            }.onSuccess {
+                passwordInput.text.clear()
+                status.text = "Gmail configuré. Rapport automatique chaque soir à 20 h 30."
+                ensureScreenTimeWarningMonitoring()
+                Toast.makeText(this, "Configuration Gmail enregistrée.", Toast.LENGTH_SHORT).show()
+            }.onFailure { error ->
+                Toast.makeText(
+                    this,
+                    error.message ?: "Impossible d'enregistrer la configuration Gmail.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        val testButton = adminActionButton("Envoyer un email de test") {
+            if (!EmailReportSettings.isConfigured(this)) {
+                Toast.makeText(this, "Enregistre d'abord la configuration Gmail.", Toast.LENGTH_LONG).show()
+            } else {
+                testButtonEnabled(false)
+                Thread {
+                    val result = runCatching {
+                        val address = EmailReportSettings.getAddress(this)
+                        val password = EmailReportSettings.getPassword(this)
+                        val used = ScreenTimeUsage.getScreenUsableDurationToday(this) ?: 0L
+                        val apps = ScreenTimeUsage.getAppForegroundDurationsToday(this).orEmpty()
+                        val html = DailyEmailReport.buildHtml(this, used, apps)
+                        GmailSmtpSender.send(address, password, "Test Homey – rapport parental", html)
+                    }
+                    runOnUiThread {
+                        testButtonEnabled(true)
+                        if (result.isSuccess) {
+                            Toast.makeText(this, "Email de test envoyé.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(
+                                this,
+                                "Échec de l'envoi : ${result.exceptionOrNull()?.message ?: "erreur Gmail"}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }.start()
+            }
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(
+                "Homey enverra le rapport à cette même adresse à 20 h 30, uniquement si une application du téléphone a été utilisée. " +
+                    "En cas d'absence de réseau, l'envoi sera retenté automatiquement."
+            ))
+            addView(addressInput, matchWrapParams(top = 8))
+            addView(passwordInput, matchWrapParams(top = 6))
+            addView(infoText(
+                "Saisis ici un mot de passe d'application Google (16 caractères), pas le mot de passe habituel de ton compte. " +
+                    "Il sera chiffré sur le téléphone."
+            ), matchWrapParams(top = 6))
+            addView(saveButton, matchWrapParams(top = 8))
+            addView(testButton, matchWrapParams(top = 4))
+            addView(status, matchWrapParams(top = 8))
+        }
+        return section("Envoi du rapport par email", container)
+    }
+
+    private fun testButtonEnabled(enabled: Boolean) {
+        // The admin screen is rebuilt after navigation; this helper intentionally has no persistent UI state.
     }
 
     private fun screenTimeRulesSection(): View {
