@@ -588,82 +588,171 @@ class MainActivity : Activity() {
     }
 
     private fun parentalDashboardSection(selectedPackages: Set<String>): View {
-        val dashboardStatus = infoText("")
+        val reportContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun reportText(value: String, size: Float, color: Int, bold: Boolean = false): TextView =
+            TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                if (bold) typeface = Typeface.DEFAULT_BOLD
+            }
+
+        fun addUsageBar(parent: LinearLayout, fraction: Float, color: Int) {
+            val progress = fraction.coerceIn(0f, 1f)
+            val track = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = roundedBackground(
+                    HomeCageColors.Border,
+                    HomeCageColors.Border,
+                    radiusDp = 8
+                )
+                clipToOutline = true
+            }
+            track.addView(
+                View(this).apply {
+                    background = roundedBackground(color, color, radiusDp = 8)
+                },
+                LinearLayout.LayoutParams(0, dp(8), progress)
+            )
+            track.addView(
+                View(this),
+                LinearLayout.LayoutParams(0, dp(8), 1f - progress)
+            )
+            parent.addView(track, matchWrapParams(top = 7))
+        }
 
         fun refreshDashboard() {
+            reportContent.removeAllViews()
             val usedMillis = getScreenUsableDurationToday()
             if (usedMillis == null) {
-                dashboardStatus.text =
+                reportContent.addView(infoText(
                     "Temps d'écran indisponible. Vérifie l'autorisation d'accès aux statistiques d'utilisation."
+                ))
                 return
             }
 
-            val today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-            val isWeekend = today == Calendar.SATURDAY || today == Calendar.SUNDAY
+            val today = Calendar.getInstance()
+            val dayOfWeek = today.get(Calendar.DAY_OF_WEEK)
+            val isWeekend = dayOfWeek == Calendar.SATURDAY || dayOfWeek == Calendar.SUNDAY
             val limitMinutes = if (isWeekend) {
                 preferences.getWeekendScreenLimitMinutes()
             } else {
                 preferences.getWeekdayScreenLimitMinutes()
             }
-            val remainingMillis = (limitMinutes * 60_000L - usedMillis).coerceAtLeast(0L)
-            val globalSummary = if (limitMinutes > 0) {
-                "Temps d'écran aujourd'hui : ${formatDuration(usedMillis)} sur $limitMinutes min.\n" +
-                    if (remainingMillis > 0L) {
-                        "Temps restant : ${formatDuration(remainingMillis)}."
+            val limitMillis = limitMinutes * 60_000L
+            val remainingMillis = (limitMillis - usedMillis).coerceAtLeast(0L)
+            val globalFraction = if (limitMillis > 0L) {
+                (usedMillis.toFloat() / limitMillis).coerceIn(0f, 1f)
+            } else 0f
+
+            val dateLabel = SimpleDateFormat("EEEE d MMMM", Locale.getDefault()).format(today.time)
+            val globalCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                background = roundedBackground(
+                    HomeCageColors.TileSky,
+                    HomeCageColors.Border,
+                    radiusDp = 20
+                )
+                addView(reportText("AUJOURD'HUI · ${dateLabel}", 12f, HomeCageColors.TextSecondary, true))
+                addView(reportText(formatDuration(usedMillis), 32f, HomeCageColors.TextPrimary, true),
+                    matchWrapParams(top = 5))
+                addView(reportText("Temps d'écran utilisé", 13f, HomeCageColors.TextSecondary),
+                    matchWrapParams(top = 1))
+                if (limitMinutes > 0) {
+                    addUsageBar(this, globalFraction, HomeCageColors.AccentGreen)
+                    val remainingText = if (remainingMillis > 0L) {
+                        "Encore ${formatDuration(remainingMillis)} sur un plafond de ${limitMinutes} min"
                     } else {
-                        "Plafond quotidien atteint."
+                        "Plafond quotidien atteint"
                     }
-            } else {
-                "Temps d'écran aujourd'hui : ${formatDuration(usedMillis)}. Aucun plafond global activé."
+                    addView(reportText(remainingText, 14f, HomeCageColors.TextPrimary, true),
+                        matchWrapParams(top = 9))
+                } else {
+                    addView(reportText("Aucun plafond global défini", 14f, HomeCageColors.TextSecondary),
+                        matchWrapParams(top = 8))
+                }
             }
+            reportContent.addView(globalCard, matchWrapParams(bottom = 12))
+
+            reportContent.addView(reportText("Applications utilisées", 18f, HomeCageColors.TextPrimary, true),
+                matchWrapParams(bottom = 7))
 
             val appDurations = getAppForegroundDurationsToday()
-            val appSummary = if (appDurations == null) {
-                "Temps par application indisponible."
+            if (appDurations == null) {
+                reportContent.addView(infoText("Temps par application indisponible."))
             } else {
                 val topApps = appDurations.entries
                     .filter { it.key in selectedPackages && it.value > 0L }
                     .sortedByDescending { it.value }
                     .take(5)
+
                 if (topApps.isEmpty()) {
-                    "Aucune utilisation d'application autorisée enregistrée aujourd'hui."
+                    reportContent.addView(infoText("Aucune utilisation d'application autorisée enregistrée aujourd'hui."))
                 } else {
-                    topApps.joinToString("\n") { (packageName, duration) ->
+                    topApps.forEach { (packageName, duration) ->
                         val app = launchableApps.firstOrNull { it.packageName == packageName }
                         val label = app?.label ?: packageName
                         val appLimit = preferences.getDailyAppLimitMinutes(packageName)
-                        val limitText = if (appLimit > 0) {
-                            val appRemaining = (appLimit * 60_000L - duration).coerceAtLeast(0L)
-                            if (appRemaining > 0L) {
-                                " / $appLimit min (reste ${formatDuration(appRemaining)})"
+                        val appLimitMillis = appLimit * 60_000L
+                        val appRemaining = (appLimitMillis - duration).coerceAtLeast(0L)
+                        val appFraction = if (appLimitMillis > 0L) {
+                            (duration.toFloat() / appLimitMillis).coerceIn(0f, 1f)
+                        } else 0f
+                        val reachedLimit = appLimit > 0 && duration >= appLimitMillis
+
+                        val appCard = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(14), dp(12), dp(14), dp(12))
+                            background = roundedBackground(
+                                HomeCageColors.Card,
+                                HomeCageColors.Border,
+                                radiusDp = 16
+                            )
+                            addView(reportText(label, 15f, HomeCageColors.TextPrimary, true))
+                            addView(reportText(formatDuration(duration), 19f, HomeCageColors.TextPrimary, true),
+                                matchWrapParams(top = 3))
+                            if (appLimit > 0) {
+                                addUsageBar(
+                                    this,
+                                    appFraction,
+                                    if (reachedLimit) HomeCageColors.WarningRed else HomeCageColors.AccentGreen
+                                )
+                                val limitLabel = if (reachedLimit) {
+                                    "Plafond atteint · ${appLimit} min"
+                                } else {
+                                    "Encore ${formatDuration(appRemaining)} · plafond ${appLimit} min"
+                                }
+                                addView(reportText(limitLabel, 12f, HomeCageColors.TextSecondary),
+                                    matchWrapParams(top = 6))
                             } else {
-                                " / $appLimit min (plafond atteint)"
+                                addView(reportText("Aucun plafond défini", 12f, HomeCageColors.TextSecondary),
+                                    matchWrapParams(top = 4))
                             }
-                        } else {
-                            ""
                         }
-                        "$label : ${formatDuration(duration)}$limitText"
+                        reportContent.addView(appCard, matchWrapParams(bottom = 8))
                     }
                 }
             }
 
-            dashboardStatus.text = globalSummary +
-                "\n\nApplications les plus utilisées aujourd'hui :\n$appSummary"
+            reportContent.addView(infoText(
+                "Les plafonds déclenchent actuellement des avertissements, mais ne bloquent pas encore les applications. " +
+                    "Le temps d'écoute Deezer lorsque l'écran est éteint n'est pas inclus."
+            ), matchWrapParams(top = 8))
         }
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(infoText(
-                "Vue rapide des usages du jour. Les plafonds affichés sont des alertes de suivi : " +
-                    "ils ne bloquent pas encore automatiquement les applications."
-            ))
-            addView(dashboardStatus, matchWrapParams(top = 8))
-            addView(adminActionButton("Actualiser le tableau de bord") {
+            addView(reportContent)
+            addView(adminActionButton("Actualiser le rapport") {
                 refreshDashboard()
-            }, matchWrapParams(top = 8))
+            }, matchWrapParams(top = 10))
         }
         refreshDashboard()
-        return section("Tableau de bord parental", container)
+        return section("Rapport quotidien parental", container)
     }
 
     private fun screenTimeRulesSection(): View {
