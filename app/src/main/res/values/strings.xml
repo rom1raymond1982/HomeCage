@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Homey</string>
     <string name="default_pin">1234</string>
-    <string name="accessibility_service_description">HomeCage blocks disallowed apps and system screens so a child cannot leave parental mode.</string>
+    <string name="accessibility_service_description">Homey blocks disallowed apps and system screens so a child cannot leave parental mode.</string>
 
     <string name="action_admin">Admin</string>
     <string name="action_cancel">Cancel</string>
@@ -19,7 +19,7 @@
     <string name="app_installation_help">Use the browser to download an APK, then select the downloaded file here. Android will ask you to confirm installation.</string>
     <string name="button_open_browser_download">Open browser to download Deezer</string>
     <string name="button_select_apk_install">Select APK file and install</string>
-    <string name="toast_allow_unknown_sources_then_retry">Allow HomeCage to install unknown apps in Android settings, then return and select the APK again.</string>
+    <string name="toast_allow_unknown_sources_then_retry">Allow Homey to install unknown apps in Android settings, then return and select the APK again.</string>
     <string name="toast_apk_install_failed">Could not start APK installation</string>
     <string name="section_protection_status">Protection status</string>
     <string name="section_fallback_protection">Protection without Device Owner</string>
@@ -87,7 +87,7 @@
     <string name="dialog_quick_call_title">Quick call</string>
     <string name="dialog_quick_call_message">Call %1$s?</string>
 
-    <string name="policy_device_owner_active">Device Owner is active. HomeCage is pinned as the home screen, and Lock Task will be applied to selected apps.</string>
+    <string name="policy_device_owner_active">Device Owner is active. Homey is pinned as the home screen, and Lock Task will be applied to selected apps.</string>
     <string name="policy_device_owner_inactive">Device Owner is not active. Without it, Android can let the child choose the normal launcher and leave the app.\n\n%1$s\n%2$s</string>
 
     <string name="status_enabled">enabled</string>
@@ -99,11 +99,11 @@
     <string name="fallback_status">Device Admin: %1$s\nAccessibility protection: %2$s</string>
     <string name="button_enable_device_admin">Enable Device Admin</string>
     <string name="button_open_accessibility">Open Accessibility</string>
-    <string name="button_open_accessibility_service">Open HomeCage Accessibility</string>
+    <string name="button_open_accessibility_service">Open Homey Accessibility</string>
     <string name="button_open_restricted_settings">Open restricted settings</string>
     <string name="button_allow_calls">Allow calls</string>
     <string name="button_allow_location">Allow location</string>
-    <string name="restricted_settings_help">If Android says access was denied, open restricted settings, tap the three-dot menu on the HomeCage app page, choose Allow restricted settings, then return here and open Accessibility again.</string>
+    <string name="restricted_settings_help">If Android says access was denied, open restricted settings, tap the three-dot menu on the Homey app page, choose Allow restricted settings, then return here and open Accessibility again.</string>
     <string name="toast_open_settings_failed">Could not open Android settings</string>
 
     <string name="server_url_hint">https://kid.example.local</string>
@@ -118,7 +118,7 @@
     <string name="button_save_quick_calls">Save quick calls</string>
     <string name="quick_calls_format_help">Format: one contact per line, for example: Mom | +19990000000</string>
 
-    <string name="language_info">Choose the HomeCage interface language. If no language is selected, the system language is used when supported.</string>
+    <string name="language_info">Choose the Homey interface language. If no language is selected, the system language is used when supported.</string>
     <string name="language_system">System default</string>
     <string name="button_save_language">Save language</string>
 
@@ -129,7 +129,7 @@
     <string name="sync_never">Sync has not run yet</string>
     <string name="sync_success_message">Synced: %1$d apps</string>
     <string name="sync_error_default">Sync error</string>
-    <string name="device_admin_explanation">HomeCage uses device administrator access so the child cannot remove the app without the PIN.</string>
+    <string name="device_admin_explanation">Homey uses device administrator access so the child cannot remove the app without the PIN.</string>
     <string name="toast_kiosk_enable_failed">Could not enable kiosk mode</string>
     <string name="toast_clear_device_owner_failed">Could not disable Device Owner</string>
 
