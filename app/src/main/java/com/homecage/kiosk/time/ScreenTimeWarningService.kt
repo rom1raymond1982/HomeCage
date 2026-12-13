@@ -20,12 +20,16 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ScreenTimeWarningService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var preferences: KioskPreferences
     private lateinit var notificationManager: NotificationManager
+    private val emailExecutor = Executors.newSingleThreadExecutor()
+    private val emailSendInFlight = AtomicBoolean(false)
 
     private val checkRunnable = object : Runnable {
         override fun run() {
@@ -60,6 +64,7 @@ class ScreenTimeWarningService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(checkRunnable)
+        emailExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -70,9 +75,9 @@ class ScreenTimeWarningService : Service() {
 
         val usedMillis = getScreenUsableDurationToday() ?: return
         ScreenTimeHistory.saveToday(this, usedMillis)
-        ScreenTimeUsage.getAppForegroundDurationsToday(this)?.let { appDurations ->
-            ScreenTimeHistory.saveTodayAppDurations(this, appDurations)
-        }
+        val appDurations = ScreenTimeUsage.getAppForegroundDurationsToday(this)
+        appDurations?.let { ScreenTimeHistory.saveTodayAppDurations(this, it) }
+        maybeSendDailyEmailReport(usedMillis, appDurations)
 
         val limitMinutes = currentDailyLimitMinutes()
         if (limitMinutes <= 0) return
@@ -115,6 +120,56 @@ class ScreenTimeWarningService : Service() {
             )
         }
     }
+
+    private fun maybeSendDailyEmailReport(
+        screenMillis: Long,
+        appDurations: Map<String, Long>?
+    ) {
+        if (!EmailReportSettings.isConfigured(this) || appDurations == null) return
+
+        val now = Calendar.getInstance()
+        if (now.get(Calendar.HOUR_OF_DAY) < REPORT_SEND_HOUR ||
+            (now.get(Calendar.HOUR_OF_DAY) == REPORT_SEND_HOUR &&
+                now.get(Calendar.MINUTE) < REPORT_SEND_MINUTE)
+        ) return
+
+        // Any foreground app other than Homey counts as actual phone activity.
+        val hasPhoneActivity = appDurations.any { (packageName, duration) ->
+            packageName != packageNameForHomey() && duration > 0L
+        }
+        if (!hasPhoneActivity) return
+
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now.time)
+        val reportPrefs = getSharedPreferences(EMAIL_REPORT_PREFS, Context.MODE_PRIVATE)
+        if (reportPrefs.getString(KEY_EMAIL_SENT_DATE, null) == todayKey) return
+
+        val lastAttempt = reportPrefs.getLong(KEY_EMAIL_LAST_ATTEMPT, 0L)
+        if (System.currentTimeMillis() - lastAttempt < EMAIL_RETRY_INTERVAL_MS) return
+        if (!emailSendInFlight.compareAndSet(false, true)) return
+
+        reportPrefs.edit().putLong(KEY_EMAIL_LAST_ATTEMPT, System.currentTimeMillis()).apply()
+        emailExecutor.execute {
+            try {
+                val address = EmailReportSettings.getAddress(this)
+                val password = EmailReportSettings.getPassword(this)
+                val html = DailyEmailReport.buildHtml(this, screenMillis, appDurations)
+                val subjectDate = SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE).format(now.time)
+                GmailSmtpSender.send(
+                    address,
+                    password,
+                    "Homey – rapport quotidien du $subjectDate",
+                    html
+                )
+                reportPrefs.edit().putString(KEY_EMAIL_SENT_DATE, todayKey).apply()
+            } catch (_: Exception) {
+                // A failed/offline attempt is retried automatically after the retry interval.
+            } finally {
+                emailSendInFlight.set(false)
+            }
+        }
+    }
+
+    private fun packageNameForHomey(): String = packageName
 
     private fun currentDailyLimitMinutes(): Int {
         val day = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
@@ -207,5 +262,11 @@ class ScreenTimeWarningService : Service() {
         const val KEY_TEN_MINUTE_DATE = "ten_minute_warning_date"
         const val KEY_TWO_MINUTE_DATE = "two_minute_warning_date"
         const val KEY_EXPIRED_DATE = "expired_warning_date"
+        const val EMAIL_REPORT_PREFS = "homey_daily_email_report_state"
+        const val KEY_EMAIL_SENT_DATE = "email_sent_date"
+        const val KEY_EMAIL_LAST_ATTEMPT = "email_last_attempt"
+        const val REPORT_SEND_HOUR = 20
+        const val REPORT_SEND_MINUTE = 30
+        const val EMAIL_RETRY_INTERVAL_MS = 15 * 60_000L
     }
 }
