@@ -818,7 +818,6 @@ class MainActivity : Activity() {
             if (!EmailReportSettings.isConfigured(this)) {
                 Toast.makeText(this, "Enregistre d'abord la configuration Gmail.", Toast.LENGTH_LONG).show()
             } else {
-                testButtonEnabled(false)
                 Thread {
                     val result = runCatching {
                         val address = EmailReportSettings.getAddress(this)
@@ -829,7 +828,6 @@ class MainActivity : Activity() {
                         GmailSmtpSender.send(address, password, "Test Homey – rapport parental", html)
                     }
                     runOnUiThread {
-                        testButtonEnabled(true)
                         if (result.isSuccess) {
                             Toast.makeText(this, "Email de test envoyé.", Toast.LENGTH_LONG).show()
                         } else {
@@ -861,10 +859,6 @@ class MainActivity : Activity() {
             addView(status, matchWrapParams(top = 8))
         }
         return section("Envoi du rapport par email", container)
-    }
-
-    private fun testButtonEnabled(enabled: Boolean) {
-        // The admin screen is rebuilt after navigation; this helper intentionally has no persistent UI state.
     }
 
     private fun screenTimeRulesSection(): View {
