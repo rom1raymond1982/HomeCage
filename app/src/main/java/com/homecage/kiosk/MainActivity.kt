@@ -382,9 +382,19 @@ class MainActivity : Activity() {
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
         content.addView(pinSection())
-        content.addView(timeTrackingDiagnosticSection())
+        content.addView(
+            collapsibleAdminSection(
+                "Diagnostics du temps d'écran et de Deezer",
+                timeTrackingDiagnosticSection()
+            )
+        )
         content.addView(screenTimeRulesSection())
-        content.addView(screenTimeHistorySection())
+        content.addView(
+            collapsibleAdminSection(
+                "Historique du temps d'écran",
+                screenTimeHistorySection()
+            )
+        )
         content.addView(appTimeLimitsSection(selectedPackages))
         content.addView(internetWhitelistSection(selectedWebDomains))
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
@@ -1769,6 +1779,40 @@ class MainActivity : Activity() {
         layout.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         layout.addView(save)
         return layout
+    }
+
+    private fun collapsibleAdminSection(title: String, details: View): View {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(details)
+        }
+        val toggle = TextView(this).apply {
+            text = "▶  $title"
+            textSize = 14f
+            setTextColor(HomeCageColors.TextPrimary)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedBackground(
+                HomeCageColors.CardRaised,
+                HomeCageColors.Border,
+                radiusDp = 14
+            )
+            isClickable = true
+            isFocusable = true
+        }
+        toggle.setOnClickListener {
+            val expanded = content.visibility != View.VISIBLE
+            content.visibility = if (expanded) View.VISIBLE else View.GONE
+            toggle.text = (if (expanded) "▼  " else "▶  ") + title
+        }
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(toggle, matchWrapParams(top = 8, bottom = 4))
+            addView(content, matchWrapParams(bottom = 4))
+        }
     }
 
     private fun section(title: String, body: View): View {
