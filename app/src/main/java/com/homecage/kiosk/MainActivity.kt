@@ -687,9 +687,13 @@ class MainActivity : Activity() {
 
         fun refreshHistory() {
             getScreenUsableDurationToday()?.let { ScreenTimeHistory.saveToday(this, it) }
+            getAppForegroundDurationsToday()?.let {
+                ScreenTimeHistory.saveTodayAppDurations(this, it)
+            }
+
             val records = ScreenTimeHistory.getRecentRecords(this, 7)
-            historyStatus.text = if (records.isEmpty()) {
-                "Aucun historique enregistré pour le moment."
+            val dailyText = if (records.isEmpty()) {
+                "Aucun historique quotidien enregistré pour le moment."
             } else {
                 records.joinToString("\n") { record ->
                     val date = runCatching {
@@ -701,6 +705,23 @@ class MainActivity : Activity() {
                     "$label : ${formatDuration(record.durationMillis)}"
                 }
             }
+
+            val appTotals = ScreenTimeHistory.getRecentAppTotals(this, 7)
+            val appText = if (appTotals.isEmpty()) {
+                "Pas encore de données par application."
+            } else {
+                appTotals.entries
+                    .sortedByDescending { it.value }
+                    .take(10)
+                    .joinToString("\n") { (packageName, duration) ->
+                        val appLabel = launchableApps.firstOrNull {
+                            it.packageName == packageName
+                        }?.label ?: packageName
+                        "$appLabel : ${formatDuration(duration)}"
+                    }
+            }
+            historyStatus.text = "Temps d'écran global (7 derniers jours) :\n$dailyText" +
+                "\n\nTemps par application (7 derniers jours, 10 premières) :\n$appText"
         }
 
         val refreshButton = adminActionButton("Actualiser l'historique") {
