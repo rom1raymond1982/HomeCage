@@ -745,7 +745,9 @@ class MainActivity : Activity() {
             } else {
                 preferences.getWeekdayScreenLimitMinutes()
             }
-            val limitMillis = limitMinutes * 60_000L
+            val extraMinutes = preferences.getExtraTimeMinutesToday()
+            val effectiveLimitMinutes = limitMinutes + extraMinutes
+            val limitMillis = effectiveLimitMinutes * 60_000L
             val remainingMillis = (limitMillis - usedMillis).coerceAtLeast(0L)
             val globalFraction = if (limitMillis > 0L) {
                 (usedMillis.toFloat() / limitMillis).coerceIn(0f, 1f)
@@ -768,7 +770,7 @@ class MainActivity : Activity() {
                 if (limitMinutes > 0) {
                     addUsageBar(this, globalFraction, HomeCageColors.AccentGreen)
                     val remainingText = if (remainingMillis > 0L) {
-                        "Encore ${formatDuration(remainingMillis)} sur un plafond de ${limitMinutes} min"
+                        "Encore ${formatDuration(remainingMillis)} sur un plafond de ${effectiveLimitMinutes} min"
                     } else {
                         "Plafond quotidien atteint"
                     }
@@ -1031,7 +1033,7 @@ class MainActivity : Activity() {
             addView(infoText(
                 "Le temps consommé correspond à l'écran allumé et déverrouillé. " +
                     "L'écoute Deezer écran éteint reste indépendante et n'est pas incluse. " +
-                    "Ces plafonds affichent le temps restant, sans encore bloquer l'appareil. " +
+                    "Avec le mode Device Owner activé, les applications autorisées sont suspendues lorsque le plafond (prolongations comprises) est atteint. Sans ce mode, Homey affiche uniquement les avertissements. " +
                     "Laisse un champ vide ou saisis 0 pour ne pas appliquer de limite."
             ))
             addView(infoText("Du lundi au vendredi (minutes)"), matchWrapParams(top = 8))
