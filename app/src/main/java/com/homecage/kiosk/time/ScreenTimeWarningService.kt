@@ -29,7 +29,6 @@ class ScreenTimeWarningService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var preferences: KioskPreferences
     private lateinit var policyManager: KioskPolicyManager
-    private var lastAppsSuspended: Boolean? = null
     private lateinit var notificationManager: NotificationManager
     private val emailExecutor = Executors.newSingleThreadExecutor()
     private val emailSendInFlight = AtomicBoolean(false)
@@ -183,14 +182,10 @@ class ScreenTimeWarningService : Service() {
 
     private fun updateAllowedAppsSuspension(shouldSuspend: Boolean) {
         if (!policyManager.isDeviceOwner()) return
-        if (lastAppsSuspended == shouldSuspend) return
-        val failedPackages = policyManager.setAllowedAppsSuspended(
+        policyManager.setAllowedAppsSuspended(
             preferences.getAllowedPackages(),
             shouldSuspend
         )
-        if (failedPackages.isEmpty()) {
-            lastAppsSuspended = shouldSuspend
-        }
     }
 
     private fun currentDailyLimitMinutes(): Int {
