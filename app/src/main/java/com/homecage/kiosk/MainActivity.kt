@@ -45,6 +45,7 @@ import com.homecage.kiosk.protection.KioskAccessibilityService
 import com.homecage.kiosk.ui.HomeCageColors
 import com.homecage.kiosk.time.ScreenTimeWarningService
 import com.homecage.kiosk.time.ScreenTimeUsage
+import com.homecage.kiosk.time.ScreenTimeHistory
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Calendar
@@ -382,6 +383,7 @@ class MainActivity : Activity() {
         content.addView(pinSection())
         content.addView(timeTrackingDiagnosticSection())
         content.addView(screenTimeRulesSection())
+        content.addView(screenTimeHistorySection())
         content.addView(appTimeLimitsSection(selectedPackages))
         content.addView(internetWhitelistSection(selectedWebDomains))
         content.addView(sectionTitle(getString(R.string.section_allowed_apps)))
@@ -607,6 +609,7 @@ class MainActivity : Activity() {
                 status.text = "Temps consommé indisponible. Vérifie que l'accès aux statistiques d'utilisation est autorisé."
                 return
             }
+            ScreenTimeHistory.saveToday(this, usedMillis)
 
             val today = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
             val isWeekend = today == Calendar.SATURDAY || today == Calendar.SUNDAY
@@ -677,6 +680,43 @@ class MainActivity : Activity() {
         }
         refreshDisplay()
         return section("Règles de temps d'écran", container)
+    }
+
+    private fun screenTimeHistorySection(): View {
+        val historyStatus = infoText("")
+
+        fun refreshHistory() {
+            getScreenUsableDurationToday()?.let { ScreenTimeHistory.saveToday(this, it) }
+            val records = ScreenTimeHistory.getRecentRecords(this, 7)
+            historyStatus.text = if (records.isEmpty()) {
+                "Aucun historique enregistré pour le moment."
+            } else {
+                records.joinToString("\n") { record ->
+                    val date = runCatching {
+                        SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(record.dateKey)
+                    }.getOrNull()
+                    val label = date?.let {
+                        SimpleDateFormat("EEE dd/MM", Locale.getDefault()).format(it)
+                    } ?: record.dateKey
+                    "$label : ${formatDuration(record.durationMillis)}"
+                }
+            }
+        }
+
+        val refreshButton = adminActionButton("Actualiser l'historique") {
+            refreshHistory()
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(
+                "Récapitulatif des 7 derniers jours. Les données sont conservées localement " +
+                    "sur le téléphone pendant 30 jours. Une journée sans donnée n'apparaît pas."
+            ))
+            addView(historyStatus, matchWrapParams(top = 8))
+            addView(refreshButton, matchWrapParams(top = 8))
+        }
+        refreshHistory()
+        return section("Historique du temps d'écran", container)
     }
 
     private fun appTimeLimitsSection(selectedPackages: Set<String>): View {
