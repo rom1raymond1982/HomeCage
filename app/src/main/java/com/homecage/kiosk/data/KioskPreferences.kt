@@ -5,6 +5,9 @@ import android.util.Base64
 import com.homecage.kiosk.R
 import com.homecage.kiosk.locale.AppLocaleManager
 import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -83,6 +86,26 @@ class KioskPreferences(private val context: Context) {
         preferences.edit()
             .putInt(KEY_WEEKEND_SCREEN_LIMIT_MINUTES, minutes.coerceIn(0, 720))
             .apply()
+    }
+
+    fun getExtraTimeMinutesToday(): Int {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        if (preferences.getString(KEY_EXTRA_TIME_DATE, null) != today) return 0
+        return preferences.getInt(KEY_EXTRA_TIME_MINUTES, 0)
+    }
+
+    fun grantExtraTimeMinutes(minutes: Int): Int {
+        require(minutes in 1..720) { "Extra time must be between 1 and 720 minutes" }
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val current = if (preferences.getString(KEY_EXTRA_TIME_DATE, null) == today) {
+            preferences.getInt(KEY_EXTRA_TIME_MINUTES, 0)
+        } else 0
+        val updated = (current + minutes).coerceAtMost(720)
+        preferences.edit()
+            .putString(KEY_EXTRA_TIME_DATE, today)
+            .putInt(KEY_EXTRA_TIME_MINUTES, updated)
+            .apply()
+        return updated - current
     }
 
     fun getDailyAppLimitMinutes(packageName: String): Int =
@@ -181,6 +204,8 @@ class KioskPreferences(private val context: Context) {
         const val KEY_WEEKDAY_SCREEN_LIMIT_MINUTES = "weekday_screen_limit_minutes"
         const val KEY_WEEKEND_SCREEN_LIMIT_MINUTES = "weekend_screen_limit_minutes"
         const val KEY_APP_DAILY_LIMIT_PREFIX = "app_daily_limit_minutes_"
+        const val KEY_EXTRA_TIME_DATE = "extra_time_date"
+        const val KEY_EXTRA_TIME_MINUTES = "extra_time_minutes"
         const val ADMIN_SESSION_DURATION_MS = 5 * 60 * 1000L
         const val PIN_HASH_ITERATIONS = 80_000
         const val PIN_HASH_BITS = 256
