@@ -43,8 +43,14 @@ class KioskPolicyManager(private val context: Context) {
     fun setHomeCommand(): String =
         "adb shell cmd package set-home-activity ${ComponentName(context, com.homecage.kiosk.MainActivity::class.java).flattenToShortString()}"
 
+    private fun isKioskPausedForAdmin(): Boolean =
+        context.getSharedPreferences("homey_kiosk_state", Context.MODE_PRIVATE)
+            .getBoolean("paused_for_admin", false)
+
+    fun isKioskPaused(): Boolean = isKioskPausedForAdmin()
+
     fun applyDeviceOwnerPolicies(allowedPackages: Set<String>, lockdownEnabled: Boolean = false) {
-        if (!isDeviceOwner()) return
+        if (!isDeviceOwner() || isKioskPausedForAdmin()) return
 
         setHomeCageAsPersistentHome()
 
@@ -103,7 +109,7 @@ class KioskPolicyManager(private val context: Context) {
     }
 
     fun startLockTaskIfReady(activity: Activity) {
-        if (!isDeviceOwner()) return
+        if (!isDeviceOwner() || isKioskPausedForAdmin()) return
         if (!devicePolicyManager.isLockTaskPermitted(context.packageName)) return
         if (activityManager.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) return
 
@@ -115,11 +121,21 @@ class KioskPolicyManager(private val context: Context) {
     }
 
     fun pauseKioskForAdmin(activity: Activity) {
-        if (isDeviceOwner()) {
-            runCatching { devicePolicyManager.setStatusBarDisabled(adminComponent, false) }
-            runCatching { devicePolicyManager.setKeyguardDisabled(adminComponent, false) }
-        }
+        if (!isDeviceOwner()) return
+        context.getSharedPreferences("homey_kiosk_state", Context.MODE_PRIVATE)
+            .edit().putBoolean("paused_for_admin", true).commit()
+        runCatching { devicePolicyManager.setStatusBarDisabled(adminComponent, false) }
+        runCatching { devicePolicyManager.setKeyguardDisabled(adminComponent, false) }
+        runCatching { devicePolicyManager.clearPackagePersistentPreferredActivities(adminComponent, context.packageName) }
         runCatching { activity.stopLockTask() }
+    }
+
+    fun resumeKioskForAdmin(activity: Activity, allowedPackages: Set<String>, lockdownEnabled: Boolean) {
+        if (!isDeviceOwner()) return
+        context.getSharedPreferences("homey_kiosk_state", Context.MODE_PRIVATE)
+            .edit().putBoolean("paused_for_admin", false).commit()
+        applyDeviceOwnerPolicies(allowedPackages, lockdownEnabled)
+        startLockTaskIfReady(activity)
     }
 
     fun clearDeviceOwnerForRemoval(activity: Activity): Boolean {
