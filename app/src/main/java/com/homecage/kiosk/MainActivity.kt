@@ -414,6 +414,7 @@ class MainActivity : Activity() {
         }
         scrollView.addView(content)
         root.addView(scrollView, weightParams())
+        content.addView(kioskControlSection())
         content.addView(parentalDashboardSection(selectedPackages))
         content.addView(dailyEmailReportSettingsSection())
         content.addView(policyStatusSection())
@@ -445,10 +446,6 @@ class MainActivity : Activity() {
             }
         }
 
-        content.addView(adminActionButton(getString(R.string.button_pause_kiosk_admin)) {
-            policyManager.pauseKioskForAdmin(this)
-            Toast.makeText(this, R.string.toast_kiosk_paused, Toast.LENGTH_LONG).show()
-        })
         content.addView(adminActionButton(getString(R.string.button_disable_protection_remove)) {
             confirmRemoval()
         })
@@ -457,6 +454,44 @@ class MainActivity : Activity() {
         enterImmersiveMode()
     }
 
+
+    private fun kioskControlSection(): View {
+        val paused = policyManager.isKioskPaused()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(
+                if (paused) {
+                    "Le mode kiosque est en pause. Android et les paramètres sont accessibles."
+                } else {
+                    "Désactive temporairement le verrouillage pour accéder à Android et aux paramètres du téléphone. Les réglages Homey sont conservés."
+                }
+            ))
+            addView(adminActionButton(
+                if (paused) "Réactiver le mode kiosque" else "Quitter le mode kiosque"
+            ) {
+                if (policyManager.isKioskPaused()) {
+                    policyManager.resumeKioskForAdmin(
+                        this@MainActivity,
+                        preferences.getAllowedPackages(),
+                        preferences.isLockdownEnabled()
+                    )
+                    Toast.makeText(this@MainActivity, "Mode kiosque réactivé.", Toast.LENGTH_LONG).show()
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Quitter le mode kiosque ?")
+                        .setMessage("Les protections de verrouillage seront suspendues. Tu pourras accéder à Android, puis revenir dans Homey et réactiver le kiosque depuis l'Admin.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Continuer") { _, _ ->
+                            policyManager.pauseKioskForAdmin(this@MainActivity)
+                            Toast.makeText(this@MainActivity, "Mode kiosque en pause. Tu peux maintenant revenir à l'accueil Android.", Toast.LENGTH_LONG).show()
+                            showAdminScreen()
+                        }
+                        .show()
+                }
+            }, matchWrapParams(top = 8))
+        }
+        return section("Accès à Android", body)
+    }
 
     private fun confirmRemoval() {
         AlertDialog.Builder(this)
