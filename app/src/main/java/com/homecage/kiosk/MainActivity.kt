@@ -193,12 +193,7 @@ class MainActivity : Activity() {
         )
         content.addView(thirdRow)
         if (isDailyScreenLimitReached()) {
-            content.addView(
-                adminActionButton("Demander du temps supplémentaire") {
-                    showExtraTimeDurationDialog()
-                },
-                matchWrapParams(top = 14)
-            )
+            content.addView(screenTimeExceededCard(), matchWrapParams(top = 14))
         }
 
         val launcherScroll = ScrollView(this).apply {
@@ -212,6 +207,36 @@ class MainActivity : Activity() {
         applyCurrentPolicies()
         policyManager.startLockTaskIfReady(this)
     }
+
+    private fun screenTimeExceededCard(): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBackground(
+                HomeCageColors.CardRaised,
+                HomeCageColors.WarningRed,
+                radiusDp = 20,
+                strokeDp = 2
+            )
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+
+            addView(TextView(this@MainActivity).apply {
+                text = "Temps d'écran quotidien dépassé"
+                textSize = 20f
+                setTextColor(HomeCageColors.WarningRed)
+                typeface = Typeface.DEFAULT_BOLD
+            }, matchWrapParams(bottom = 8))
+
+            addView(TextView(this@MainActivity).apply {
+                text = "Le temps autorisé pour aujourd'hui est écoulé. Les applications sont temporairement verrouillées. Un parent peut accorder du temps supplémentaire avec son PIN."
+                textSize = 14f
+                setTextColor(HomeCageColors.TextPrimary)
+                setLineSpacing(dp(2).toFloat(), 1.0f)
+            }, matchWrapParams(bottom = 12))
+
+            addView(adminActionButton("Demander du temps supplémentaire") {
+                showExtraTimeDurationDialog()
+            }, matchWrapParams())
+        }
 
     private fun playerTile(
         symbol: String,
@@ -530,7 +555,8 @@ class MainActivity : Activity() {
     private fun confirmExtraTimeWithPin(minutes: Int) {
         val pinInput = EditText(this).apply {
             hint = "PIN parental"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            inputType = InputType.TYPE_CLASS_NUMBER
+            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
             setSingleLine(true)
         }
         AlertDialog.Builder(this)
