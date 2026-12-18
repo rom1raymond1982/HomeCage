@@ -113,19 +113,21 @@ class ScreenTimeWarningService : Service() {
                 else -> {
                     val isBleHeadset = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                         device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-                    val isNamedBluetoothHeadset =
-                        device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
-                            device.productName.toString().lowercase(Locale.ROOT).let { name ->
-                                val looksLikeHeadphones = listOf(
-                                    "headphone", "headset", "earphone", "earbud", "buds",
-                                    "casque", "écouteur", "ecouteur"
-                                ).any(name::contains)
-                                val looksLikeSpeaker = listOf(
-                                    "speaker", "soundbar", "enceinte", "haut-parleur"
-                                ).any(name::contains)
-                                looksLikeHeadphones && !looksLikeSpeaker
-                            }
-                    isBleHeadset || isNamedBluetoothHeadset
+                    val name = device.productName.toString().lowercase(Locale.ROOT)
+                    val looksLikeHeadphones = listOf(
+                        "headphone", "headset", "earphone", "earbud", "buds", "airpod",
+                        "freebuds", "jabra", "quietcomfort", "casque", "écouteur", "ecouteur",
+                        "wh-", "wf-"
+                    ).any(name::contains)
+                    val looksLikeSpeaker = listOf(
+                        "speaker", "soundbar", "enceinte", "haut-parleur"
+                    ).any(name::contains)
+                    val isNamedHeadset =
+                        device.type in setOf(
+                            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                            AudioDeviceInfo.TYPE_USB_DEVICE
+                        ) && looksLikeHeadphones && !looksLikeSpeaker
+                    isBleHeadset || isNamedHeadset
                 }
             }
         }
