@@ -33,6 +33,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -417,6 +418,7 @@ class MainActivity : Activity() {
         content.addView(kioskControlSection())
         content.addView(parentalDashboardSection(selectedPackages))
         content.addView(dailyEmailReportSettingsSection())
+        content.addView(headphoneVolumeLimitSection())
         content.addView(policyStatusSection())
         content.addView(languageSection())
         content.addView(fallbackProtectionSection())
@@ -1011,6 +1013,46 @@ class MainActivity : Activity() {
             addView(status, matchWrapParams(top = 8))
         }
         return section("Envoi du rapport par email", container)
+    }
+
+    private fun headphoneVolumeLimitSection(): View {
+        val currentLimit = preferences.getHeadphoneVolumeLimitPercent()
+        val valueLabel = infoText("Plafond actuel : $currentLimit % du volume maximal.")
+        val volumeSlider = SeekBar(this).apply {
+            max = 90
+            progress = currentLimit - 10
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val percent = progress + 10
+                    valueLabel.text = "Plafond actuel : $percent % du volume maximal."
+                    preferences.setHeadphoneVolumeLimitPercent(percent)
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Limite de volume enregistrée",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            })
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(infoText(
+                "Règle le volume maximal lorsque des écouteurs sont connectés. " +
+                    "La limite concerne les écouteurs filaires, USB-C et les casques Bluetooth reconnus. " +
+                    "Le haut-parleur du téléphone n'est pas limité. " +
+                    "La correction du volume est automatique lorsque le niveau dépasse le plafond."
+            ))
+            addView(valueLabel, matchWrapParams(top = 8))
+            addView(volumeSlider, matchWrapParams(top = 2))
+            addView(infoText("10 % = très bas · 100 % = aucune réduction"), matchWrapParams(top = 2))
+        }
+        return section("Volume maximal des écouteurs", container)
     }
 
     private fun screenTimeRulesSection(): View {
