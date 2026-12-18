@@ -61,6 +61,15 @@ class KioskPreferences(private val context: Context) {
         AppLocaleManager.setSelectedLanguageTag(context, tag)
     }
 
+    fun getHeadphoneVolumeLimitPercent(): Int =
+        preferences.getInt(KEY_HEADPHONE_VOLUME_LIMIT_PERCENT, 70)
+
+    fun setHeadphoneVolumeLimitPercent(percent: Int) {
+        preferences.edit()
+            .putInt(KEY_HEADPHONE_VOLUME_LIMIT_PERCENT, percent.coerceIn(10, 100))
+            .apply()
+    }
+
     fun getDailyScreenLimitMinutes(): Int =
         preferences.getInt(KEY_DAILY_SCREEN_LIMIT_MINUTES, 0)
 
@@ -200,6 +209,7 @@ class KioskPreferences(private val context: Context) {
         const val KEY_IS_DEFAULT_PIN = "is_default_pin"
         const val KEY_ADMIN_SESSION_UNTIL = "admin_session_until"
         const val KEY_LOCKDOWN_ENABLED = "lockdown_enabled"
+        const val KEY_HEADPHONE_VOLUME_LIMIT_PERCENT = "headphone_volume_limit_percent"
         const val KEY_DAILY_SCREEN_LIMIT_MINUTES = "daily_screen_limit_minutes"
         const val KEY_WEEKDAY_SCREEN_LIMIT_MINUTES = "weekday_screen_limit_minutes"
         const val KEY_WEEKEND_SCREEN_LIMIT_MINUTES = "weekend_screen_limit_minutes"
