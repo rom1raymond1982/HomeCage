@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -21,6 +24,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -30,6 +34,7 @@ class ScreenTimeWarningService : Service() {
     private lateinit var preferences: KioskPreferences
     private lateinit var policyManager: KioskPolicyManager
     private lateinit var notificationManager: NotificationManager
+    private lateinit var audioManager: AudioManager
     private val emailExecutor = Executors.newSingleThreadExecutor()
     private val emailSendInFlight = AtomicBoolean(false)
 
@@ -40,11 +45,30 @@ class ScreenTimeWarningService : Service() {
         }
     }
 
+    private val volumeCheckRunnable = object : Runnable {
+        override fun run() {
+            enforceHeadphoneVolumeLimit()
+            handler.postDelayed(this, VOLUME_CHECK_INTERVAL_MS)
+        }
+    }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            handler.post { enforceHeadphoneVolumeLimit() }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            handler.post { enforceHeadphoneVolumeLimit() }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         preferences = KioskPreferences(this)
         policyManager = KioskPolicyManager(this)
         notificationManager = getSystemService(NotificationManager::class.java)
+        audioManager = getSystemService(AudioManager::class.java)
+        audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
         createNotificationChannels()
     }
 
@@ -62,18 +86,66 @@ class ScreenTimeWarningService : Service() {
 
         handler.removeCallbacks(checkRunnable)
         handler.post(checkRunnable)
+        handler.removeCallbacks(volumeCheckRunnable)
+        handler.post(volumeCheckRunnable)
         return START_STICKY
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(checkRunnable)
+        handler.removeCallbacks(volumeCheckRunnable)
+        audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         emailExecutor.shutdownNow()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun enforceHeadphoneVolumeLimit() {
+        val outputDevices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val headphonesConnected = outputDevices.any { device ->
+            when (device.type) {
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_HEARING_AID -> true
+                else -> {
+                    val isBleHeadset = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                    val isNamedBluetoothHeadset =
+                        device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP &&
+                            device.productName.toString().lowercase(Locale.ROOT).let { name ->
+                                val looksLikeHeadphones = listOf(
+                                    "headphone", "headset", "earphone", "earbud", "buds",
+                                    "casque", "écouteur", "ecouteur"
+                                ).any(name::contains)
+                                val looksLikeSpeaker = listOf(
+                                    "speaker", "soundbar", "enceinte", "haut-parleur"
+                                ).any(name::contains)
+                                looksLikeHeadphones && !looksLikeSpeaker
+                            }
+                    isBleHeadset || isNamedBluetoothHeadset
+                }
+            }
+        }
+        if (!headphonesConnected) return
+
+        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (maxVolume <= 0) return
+        val allowedVolume = (maxVolume * preferences.getHeadphoneVolumeLimitPercent() / 100f)
+            .roundToInt()
+            .coerceIn(1, maxVolume)
+        val currentVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (currentVolume > allowedVolume) {
+            runCatching {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, allowedVolume, 0)
+            }
+        }
+    }
+
     private fun checkScreenTime() {
+        enforceHeadphoneVolumeLimit()
         if (!hasUsageStatsAccess()) return
 
         val usedMillis = getScreenUsableDurationToday() ?: return
@@ -273,6 +345,7 @@ class ScreenTimeWarningService : Service() {
         const val TWO_MINUTE_NOTIFICATION_ID = 4102
         const val EXPIRED_NOTIFICATION_ID = 4103
         const val CHECK_INTERVAL_MS = 30_000L
+        const val VOLUME_CHECK_INTERVAL_MS = 1_000L
         const val TEN_MINUTES_MS = 10 * 60_000L
         const val TWO_MINUTES_MS = 2 * 60_000L
         const val WARNING_PREFS = "screen_time_warning_state"
