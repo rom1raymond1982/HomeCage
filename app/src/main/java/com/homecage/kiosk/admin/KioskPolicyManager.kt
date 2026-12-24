@@ -105,8 +105,11 @@ class KioskPolicyManager(private val context: Context) {
             .filter { it.isNotBlank() && it != context.packageName }
             .toSet()
         val desired = (packagesToSuspend ?: previouslySuspended).intersect(allowed)
-        val toUnsuspend = (previouslySuspended - desired).toTypedArray()
-        val toSuspend = (desired - previouslySuspended).toTypedArray()
+
+        // Reconcile against Android on every check, not only against our saved state.
+        // This repairs drift if a package was manually unsuspended outside Homey.
+        val toUnsuspend = (allowed - desired).toTypedArray()
+        val toSuspend = desired.toTypedArray()
 
         Log.d(
             TAG,
@@ -137,9 +140,7 @@ class KioskPolicyManager(private val context: Context) {
                 ", failedUnsuspend=" + failedToUnsuspend
         )
 
-        val stillSuspended = (previouslySuspended intersect desired) +
-            failedToUnsuspend +
-            (toSuspend.toSet() - failedToSuspend)
+        val stillSuspended = (toSuspend.toSet() - failedToSuspend) + failedToUnsuspend
         state.edit().putStringSet("packages", stillSuspended).apply()
 
         return failedToUnsuspend + failedToSuspend
