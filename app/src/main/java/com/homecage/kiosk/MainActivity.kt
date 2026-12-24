@@ -101,6 +101,15 @@ class MainActivity : Activity() {
                 policyManager.startLockTaskIfReady(this)
             }
             ensureScreenTimeWarningMonitoring()
+            // Deezer and other allowed apps run outside Homey. Rebuild the launcher
+            // when the user returns so the global time-limit card reflects current usage.
+            if (currentScreen == Screen.LAUNCHER) {
+                clockHandler.postDelayed({
+                    if (!isFinishing && currentScreen == Screen.LAUNCHER) {
+                        showLauncherScreen()
+                    }
+                }, 750L)
+            }
         }
     }
 
@@ -2163,19 +2172,12 @@ class MainActivity : Activity() {
     private fun pinInput(hintText: String): EditText =
         EditText(this).apply {
             hint = hintText
-            inputType = InputType.TYPE_CLASS_NUMBER
-            transformationMethod = PinMaskTransformationMethod()
+            // Use Android's password variation as well as an explicit password
+            // transformation; numeric-only input is retained without exposing digits.
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
             maxLines = 1
         }
-
-    private class PinMaskTransformationMethod :
-        android.text.method.ReplacementTransformationMethod() {
-        override fun getOriginal(): CharArray =
-            charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')
-
-        override fun getReplacement(): CharArray =
-            CharArray(10) { '\u2022' }
-    }
 
     private fun textInput(hintText: String): EditText =
         EditText(this).apply {
