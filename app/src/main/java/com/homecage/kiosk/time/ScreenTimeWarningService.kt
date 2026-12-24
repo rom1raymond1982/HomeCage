@@ -41,6 +41,7 @@ class ScreenTimeWarningService : Service() {
 
     private val checkRunnable = object : Runnable {
         override fun run() {
+            Log.e(TAG, "DIAG: checkRunnable tick; service instance=" + this@ScreenTimeWarningService.hashCode())
             checkScreenTime()
             handler.postDelayed(this, CHECK_INTERVAL_MS)
         }
@@ -65,6 +66,7 @@ class ScreenTimeWarningService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.e(TAG, "DIAG: onCreate entered")
         preferences = KioskPreferences(this)
         policyManager = KioskPolicyManager(this)
         notificationManager = getSystemService(NotificationManager::class.java)
@@ -74,6 +76,7 @@ class ScreenTimeWarningService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.e(TAG, "DIAG: onStartCommand entered; startId=" + startId)
         val foregroundNotification = buildTrackingNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
