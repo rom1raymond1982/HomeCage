@@ -135,6 +135,19 @@ class KioskPreferences(private val context: Context) {
         return updated - current
     }
 
+    fun resetExtraTimeGrants() {
+        val editor = preferences.edit()
+            .remove(KEY_EXTRA_TIME_DATE)
+            .remove(KEY_EXTRA_TIME_MINUTES)
+        preferences.all.keys
+            .filter {
+                it.startsWith(KEY_EXTRA_APP_TIME_DATE_PREFIX) ||
+                    it.startsWith(KEY_EXTRA_APP_TIME_MINUTES_PREFIX)
+            }
+            .forEach { editor.remove(it) }
+        editor.apply()
+    }
+
     fun getDailyAppLimitMinutes(packageName: String): Int =
         preferences.getInt(KEY_APP_DAILY_LIMIT_PREFIX + packageName, 0)
 
