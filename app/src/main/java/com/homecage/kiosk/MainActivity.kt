@@ -1545,11 +1545,47 @@ class MainActivity : Activity() {
             addView(usageButton, matchWrapParams(top = 8))
             addView(mediaStatus, matchWrapParams(top = 10))
             addView(refreshButton, matchWrapParams(top = 8))
+            addView(infoText("La remise à zéro crée un nouveau point de départ aujourd'hui et efface l'historique enregistré dans Homey. Les réglages et les applications autorisées sont conservés."), matchWrapParams(top = 14))
+            addView(adminActionButton("Remettre à zéro les compteurs") {
+                confirmResetUsageCounters()
+            }, matchWrapParams(top = 6))
         }
 
         refreshUsageDiagnostic(usageStatus, screenStatus)
         refreshMediaDiagnostic(mediaStatus)
         return section("Diagnostic du temps d'écran et de Deezer", container)
+    }
+
+    private fun confirmResetUsageCounters() {
+        AlertDialog.Builder(this)
+            .setTitle("Remettre les compteurs à zéro ?")
+            .setMessage("Les compteurs et l'historique d'utilisation de Homey seront remis à zéro. Les limites, les applications autorisées, le PIN et les autres réglages seront conservés.")
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Remettre à zéro") { _, _ ->
+                ScreenTimeUsage.resetTodayCounters(this)
+                ScreenTimeHistory.clearAll(this)
+                preferences.resetExtraTimeGrants()
+                getSharedPreferences(GLOBAL_LIMIT_STATE_PREFS, Context.MODE_PRIVATE)
+                    .edit().clear().apply()
+                getSharedPreferences(
+                    ScreenTimeWarningService.APP_LIMIT_STATE_PREFS,
+                    Context.MODE_PRIVATE
+                ).edit().clear().apply()
+                ScreenTimeWarningService.resetWarningState(this)
+                getSystemService(android.app.NotificationManager::class.java)?.apply {
+                    cancel(ScreenTimeWarningService.TEN_MINUTE_NOTIFICATION_ID)
+                    cancel(ScreenTimeWarningService.TWO_MINUTE_NOTIFICATION_ID)
+                    cancel(ScreenTimeWarningService.EXPIRED_NOTIFICATION_ID)
+                }
+                ensureScreenTimeWarningMonitoring()
+                val serviceIntent = Intent(this, ScreenTimeWarningService::class.java)
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                    else startService(serviceIntent)
+                }
+                Toast.makeText(this, "Compteurs Homey remis à zéro.", Toast.LENGTH_LONG).show()
+            }
+            .show()
     }
 
     private fun hasUsageStatsAccess(): Boolean =
