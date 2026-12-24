@@ -189,8 +189,10 @@ class ScreenTimeWarningService : Service() {
         val appsOverTheirDailyLimit = appDurations?.let { durations ->
             allowedPackages.filter { packageName ->
                 val appLimitMinutes = preferences.getDailyAppLimitMinutes(packageName)
-                appLimitMinutes > 0 &&
-                    (durations[packageName] ?: 0L) >= appLimitMinutes * 60_000L
+                val effectiveAppLimitMinutes = appLimitMinutes +
+                    preferences.getExtraAppTimeMinutesToday(packageName)
+                effectiveAppLimitMinutes > 0 &&
+                    (durations[packageName] ?: 0L) >= effectiveAppLimitMinutes * 60_000L
             }.toSet()
         }
 
@@ -205,12 +207,14 @@ class ScreenTimeWarningService : Service() {
         }
         allowedPackages.forEach { appPackage ->
             val appLimit = preferences.getDailyAppLimitMinutes(appPackage)
+            val appExtra = preferences.getExtraAppTimeMinutesToday(appPackage)
             val appUsed = appDurations?.get(appPackage)
             Log.d(
                 TAG,
                 "App limit: package=" + appPackage + ", limitMinutes=" + appLimit +
+                    ", extraMinutes=" + appExtra +
                     ", usedMillis=" + (appUsed ?: -1L) +
-                    ", reached=" + (appLimit > 0 && appUsed != null && appUsed >= appLimit * 60_000L)
+                    ", reached=" + (appLimit + appExtra > 0 && appUsed != null && appUsed >= (appLimit + appExtra) * 60_000L)
             )
         }
 
