@@ -150,18 +150,18 @@ class ScreenTimeWarningService : Service() {
         enforceHeadphoneVolumeLimit()
         if (!hasUsageStatsAccess()) return
 
-        val usedMillis = getScreenUsableDurationToday() ?: return
-        ScreenTimeHistory.saveToday(this, usedMillis)
+        val usedMillis = getScreenUsableDurationToday()
+        usedMillis?.let { ScreenTimeHistory.saveToday(this, it) }
         val appDurations = ScreenTimeUsage.getAppForegroundDurationsToday(this)
         appDurations?.let { ScreenTimeHistory.saveTodayAppDurations(this, it) }
-        maybeSendDailyEmailReport(usedMillis, appDurations)
+        if (usedMillis != null) maybeSendDailyEmailReport(usedMillis, appDurations)
 
         val allowedPackages = preferences.getAllowedPackages()
         val limitMinutes = currentDailyLimitMinutes()
         val effectiveLimitMillis =
             limitMinutes * 60_000L + preferences.getExtraTimeMinutesToday() * 60_000L
-        val remainingMillis = effectiveLimitMillis - usedMillis
-        val globalLimitReached = limitMinutes > 0 && remainingMillis <= 0L
+        val remainingMillis = usedMillis?.let { effectiveLimitMillis - it }
+        val globalLimitReached = limitMinutes > 0 && remainingMillis != null && remainingMillis <= 0L
 
         // Compute individual app limits independently from the global screen-time cap.
         // If usage data is unavailable, keep the previous suspension state fail-safe.
@@ -179,7 +179,7 @@ class ScreenTimeWarningService : Service() {
         }
         updateAllowedAppsSuspension(packagesToSuspend)
 
-        if (limitMinutes <= 0) return
+        if (limitMinutes <= 0 || remainingMillis == null) return
 
         val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
