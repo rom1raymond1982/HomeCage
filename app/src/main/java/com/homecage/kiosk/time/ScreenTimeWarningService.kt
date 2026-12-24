@@ -156,16 +156,31 @@ class ScreenTimeWarningService : Service() {
         appDurations?.let { ScreenTimeHistory.saveTodayAppDurations(this, it) }
         maybeSendDailyEmailReport(usedMillis, appDurations)
 
+        val allowedPackages = preferences.getAllowedPackages()
         val limitMinutes = currentDailyLimitMinutes()
-        if (limitMinutes <= 0) {
-            updateAllowedAppsSuspension(false)
-            return
-        }
-
         val effectiveLimitMillis =
             limitMinutes * 60_000L + preferences.getExtraTimeMinutesToday() * 60_000L
         val remainingMillis = effectiveLimitMillis - usedMillis
-        updateAllowedAppsSuspension(remainingMillis <= 0L)
+        val globalLimitReached = limitMinutes > 0 && remainingMillis <= 0L
+
+        // Compute individual app limits independently from the global screen-time cap.
+        // If usage data is unavailable, keep the previous suspension state fail-safe.
+        val appsOverTheirDailyLimit = appDurations?.let { durations ->
+            allowedPackages.filter { packageName ->
+                val appLimitMinutes = preferences.getDailyAppLimitMinutes(packageName)
+                appLimitMinutes > 0 &&
+                    (durations[packageName] ?: 0L) >= appLimitMinutes * 60_000L
+            }.toSet()
+        }
+        val packagesToSuspend = when {
+            globalLimitReached -> allowedPackages
+            appsOverTheirDailyLimit != null -> appsOverTheirDailyLimit
+            else -> null
+        }
+        updateAllowedAppsSuspension(packagesToSuspend)
+
+        if (limitMinutes <= 0) return
+
         val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
         val prefs = getSharedPreferences(WARNING_PREFS, Context.MODE_PRIVATE)
@@ -254,11 +269,11 @@ class ScreenTimeWarningService : Service() {
 
     private fun packageNameForHomey(): String = packageName
 
-    private fun updateAllowedAppsSuspension(shouldSuspend: Boolean) {
+    private fun updateAllowedAppsSuspension(packagesToSuspend: Set<String>?) {
         if (!policyManager.isDeviceOwner()) return
-        policyManager.setAllowedAppsSuspended(
+        policyManager.updateAllowedAppsSuspension(
             preferences.getAllowedPackages(),
-            shouldSuspend
+            packagesToSuspend
         )
     }
 
