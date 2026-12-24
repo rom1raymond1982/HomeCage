@@ -2161,6 +2161,7 @@ class MainActivity : Activity() {
         EditText(this).apply {
             hint = hintText
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
             maxLines = 1
         }
 
