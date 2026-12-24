@@ -193,6 +193,16 @@ class ScreenTimeWarningService : Service() {
                     (durations[packageName] ?: 0L) >= appLimitMinutes * 60_000L
             }.toSet()
         }
+
+        // Persist the exceeded app limits so Homey can explain why an app was closed
+        // when Android returns the child to the launcher.
+        if (appsOverTheirDailyLimit != null) {
+            getSharedPreferences(APP_LIMIT_STATE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(APP_LIMIT_REACHED_DATE, todayKey)
+                .putStringSet(APP_LIMIT_REACHED_PACKAGES, appsOverTheirDailyLimit)
+                .apply()
+        }
         allowedPackages.forEach { appPackage ->
             val appLimit = preferences.getDailyAppLimitMinutes(appPackage)
             val appUsed = appDurations?.get(appPackage)
@@ -397,6 +407,9 @@ class ScreenTimeWarningService : Service() {
         private const val TAG = "HomeyScreenTime"
         private const val GLOBAL_LIMIT_STATE_PREFS = "screen_time_global_limit_state"
         private const val KEY_GLOBAL_LIMIT_REACHED_DATE = "global_limit_reached_date"
+        const val APP_LIMIT_STATE_PREFS = "screen_time_app_limit_state"
+        const val APP_LIMIT_REACHED_DATE = "app_limit_reached_date"
+        const val APP_LIMIT_REACHED_PACKAGES = "app_limit_reached_packages"
         private const val TRACKING_CHANNEL_ID = "screen_time_tracking"
         const val WARNING_CHANNEL_ID = "screen_time_warnings"
         const val TRACKING_NOTIFICATION_ID = 4100
