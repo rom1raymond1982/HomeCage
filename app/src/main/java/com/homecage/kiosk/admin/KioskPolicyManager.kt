@@ -83,30 +83,51 @@ class KioskPolicyManager(private val context: Context) {
         }
     }
 
-    fun setAllowedAppsSuspended(allowedPackages: Set<String>, suspended: Boolean): List<String> {
-        if (!isDeviceOwner()) return allowedPackages.toList()
+    /**
+     * Reconciles the packages suspended by Homey with the current limits.
+     * A null target means usage data is temporarily unavailable, so keep the
+     * previously suspended packages rather than accidentally unlocking them.
+     */
+    fun updateAllowedAppsSuspension(
+        allowedPackages: Set<String>,
+        packagesToSuspend: Set<String>?
+    ): List<String> {
+        if (!isDeviceOwner()) return emptyList()
+
         val state = context.getSharedPreferences("homey_suspended_apps", Context.MODE_PRIVATE)
         val previouslySuspended = state.getStringSet("packages", emptySet()).orEmpty()
-        val targetPackages = if (suspended) {
-            allowedPackages
-        } else {
-            allowedPackages + previouslySuspended
-        }
-        val packages = targetPackages
+        val allowed = allowedPackages
             .filter { it.isNotBlank() && it != context.packageName }
-            .distinct()
-            .toTypedArray()
-        if (packages.isEmpty()) return emptyList()
-        val failed = runCatching {
-            devicePolicyManager.setPackagesSuspended(adminComponent, packages, suspended).toList()
-        }.getOrElse { packages.toList() }
-        if (suspended) {
-            state.edit().putStringSet("packages", packages.toSet()).apply()
-        } else if (failed.isEmpty()) {
-            state.edit().remove("packages").apply()
-        }
-        return failed
+            .toSet()
+        val desired = (packagesToSuspend ?: previouslySuspended).intersect(allowed)
+        val toUnsuspend = (previouslySuspended - desired).toTypedArray()
+        val toSuspend = (desired - previouslySuspended).toTypedArray()
+
+        val failedToUnsuspend = if (toUnsuspend.isNotEmpty()) {
+            runCatching {
+                devicePolicyManager.setPackagesSuspended(adminComponent, toUnsuspend, false).toSet()
+            }.getOrElse { toUnsuspend.toSet() }
+        } else emptySet()
+
+        val failedToSuspend = if (toSuspend.isNotEmpty()) {
+            runCatching {
+                devicePolicyManager.setPackagesSuspended(adminComponent, toSuspend, true).toSet()
+            }.getOrElse { toSuspend.toSet() }
+        } else emptySet()
+
+        val stillSuspended = (previouslySuspended intersect desired) +
+            failedToUnsuspend +
+            (toSuspend.toSet() - failedToSuspend)
+        state.edit().putStringSet("packages", stillSuspended).apply()
+
+        return failedToUnsuspend + failedToSuspend
     }
+
+    fun setAllowedAppsSuspended(allowedPackages: Set<String>, suspended: Boolean): List<String> =
+        updateAllowedAppsSuspension(
+            allowedPackages,
+            if (suspended) allowedPackages else emptySet()
+        )
 
     fun startLockTaskIfReady(activity: Activity) {
         if (!isDeviceOwner() || isKioskPausedForAdmin()) return
