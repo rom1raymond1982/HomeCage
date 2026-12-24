@@ -5,6 +5,9 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.Calendar
 
 /**
@@ -24,7 +27,7 @@ object ScreenTimeUsage {
         ) == AppOpsManager.MODE_ALLOWED
     }
 
-    fun getAppForegroundDurationsToday(context: Context): Map<String, Long>? {
+    private fun getRawAppForegroundDurationsToday(context: Context): Map<String, Long>? {
         if (!hasUsageStatsAccess(context)) return null
 
         val now = System.currentTimeMillis()
@@ -95,7 +98,84 @@ object ScreenTimeUsage {
         }.getOrNull()
     }
 
+    fun getAppForegroundDurationsToday(context: Context): Map<String, Long>? {
+        val raw = getRawAppForegroundDurationsToday(context) ?: return null
+        val today = todayKey()
+        val baseline = context.getSharedPreferences(BASELINE_PREFS, Context.MODE_PRIVATE)
+        val baselineIsToday = baseline.getString(KEY_BASELINE_DATE, null) == today
+        val deezerPackage = listOf("deezer.android.app", "com.deezer.android.app")
+            .firstOrNull { packageName ->
+                runCatching { context.packageManager.getApplicationInfo(packageName, 0) }.isSuccess
+            } ?: "deezer.android.app"
+        val audioMillis = getDeezerBackgroundPlaybackMillis(context)
+        val packages = raw.keys + deezerPackage
+        return packages.mapNotNull { packageName ->
+            val rawMillis = (raw[packageName] ?: 0L) +
+                if (packageName == deezerPackage) audioMillis else 0L
+            val startAt = if (baselineIsToday) {
+                baseline.getLong(KEY_BASELINE_APP_PREFIX + packageName, 0L)
+            } else 0L
+            val elapsed = (rawMillis - startAt).coerceAtLeast(0L)
+            if (elapsed > 0L) packageName to elapsed else null
+        }.toMap()
+    }
+
+    fun addDeezerBackgroundPlaybackMillis(context: Context, packageName: String, millis: Long) {
+        if (millis <= 0L) return
+        val prefs = context.getSharedPreferences(PLAYBACK_PREFS, Context.MODE_PRIVATE)
+        val today = todayKey()
+        val current = if (prefs.getString(KEY_PLAYBACK_DATE, null) == today) {
+            prefs.getLong(KEY_DEEZER_BACKGROUND_MILLIS_PREFIX + packageName, 0L)
+        } else 0L
+        prefs.edit()
+            .putString(KEY_PLAYBACK_DATE, today)
+            .putLong(KEY_DEEZER_BACKGROUND_MILLIS_PREFIX + packageName, current + millis)
+            .apply()
+    }
+
+    private fun getDeezerBackgroundPlaybackMillis(context: Context): Long {
+        val prefs = context.getSharedPreferences(PLAYBACK_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_PLAYBACK_DATE, null) != todayKey()) return 0L
+        return listOf("deezer.android.app", "com.deezer.android.app")
+            .sumOf { prefs.getLong(KEY_DEEZER_BACKGROUND_MILLIS_PREFIX + it, 0L) }
+    }
+
+    fun resetTodayCounters(context: Context) {
+        val rawApps = getRawAppForegroundDurationsToday(context).orEmpty()
+        val rawScreen = getRawScreenUsableDurationToday(context) ?: 0L
+        val baseline = context.getSharedPreferences(BASELINE_PREFS, Context.MODE_PRIVATE)
+        val editor = baseline.edit().clear()
+            .putString(KEY_BASELINE_DATE, todayKey())
+            .putLong(KEY_BASELINE_SCREEN_MILLIS, rawScreen)
+        rawApps.forEach { (packageName, millis) ->
+            editor.putLong(KEY_BASELINE_APP_PREFIX + packageName, millis)
+        }
+        editor.apply()
+        context.getSharedPreferences(PLAYBACK_PREFS, Context.MODE_PRIVATE)
+            .edit().clear().apply()
+    }
+
     fun getScreenUsableDurationToday(context: Context): Long? {
+        val raw = getRawScreenUsableDurationToday(context) ?: return null
+        val baseline = context.getSharedPreferences(BASELINE_PREFS, Context.MODE_PRIVATE)
+        val baselineMillis = if (baseline.getString(KEY_BASELINE_DATE, null) == todayKey()) {
+            baseline.getLong(KEY_BASELINE_SCREEN_MILLIS, 0L)
+        } else 0L
+        return (raw - baselineMillis).coerceAtLeast(0L)
+    }
+
+    private fun todayKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    private const val BASELINE_PREFS = "screen_time_usage_baseline"
+    private const val KEY_BASELINE_DATE = "baseline_date"
+    private const val KEY_BASELINE_SCREEN_MILLIS = "baseline_screen_millis"
+    private const val KEY_BASELINE_APP_PREFIX = "baseline_app_"
+    private const val PLAYBACK_PREFS = "screen_time_playback_usage"
+    private const val KEY_PLAYBACK_DATE = "playback_date"
+    private const val KEY_DEEZER_BACKGROUND_MILLIS_PREFIX = "deezer_background_millis_"
+
+    private fun getRawScreenUsableDurationToday(context: Context): Long? {
         if (!hasUsageStatsAccess(context)) return null
 
         val now = System.currentTimeMillis()
