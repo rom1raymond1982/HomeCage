@@ -169,6 +169,13 @@ class ScreenTimeWarningService : Service() {
             limitMinutes * 60_000L + preferences.getExtraTimeMinutesToday() * 60_000L
         val remainingMillis = usedMillis?.let { effectiveLimitMillis - it }
         val globalLimitReached = limitMinutes > 0 && remainingMillis != null && remainingMillis <= 0L
+        val globalLimitState = getSharedPreferences(GLOBAL_LIMIT_STATE_PREFS, Context.MODE_PRIVATE)
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        if (globalLimitReached) {
+            globalLimitState.edit().putString(KEY_GLOBAL_LIMIT_REACHED_DATE, todayKey).apply()
+        } else if (remainingMillis != null) {
+            globalLimitState.edit().remove(KEY_GLOBAL_LIMIT_REACHED_DATE).apply()
+        }
 
         Log.d(
             TAG,
@@ -206,8 +213,6 @@ class ScreenTimeWarningService : Service() {
         updateAllowedAppsSuspension(packagesToSuspend)
 
         if (limitMinutes <= 0 || remainingMillis == null) return
-
-        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
         val prefs = getSharedPreferences(WARNING_PREFS, Context.MODE_PRIVATE)
         val tenMinuteSent = prefs.getString(KEY_TEN_MINUTE_DATE, null) == todayKey
@@ -390,6 +395,8 @@ class ScreenTimeWarningService : Service() {
         }
 
         private const val TAG = "HomeyScreenTime"
+        private const val GLOBAL_LIMIT_STATE_PREFS = "screen_time_global_limit_state"
+        private const val KEY_GLOBAL_LIMIT_REACHED_DATE = "global_limit_reached_date"
         private const val TRACKING_CHANNEL_ID = "screen_time_tracking"
         const val WARNING_CHANNEL_ID = "screen_time_warnings"
         const val TRACKING_NOTIFICATION_ID = 4100
