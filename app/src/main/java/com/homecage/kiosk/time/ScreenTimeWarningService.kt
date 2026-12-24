@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
 import com.homecage.kiosk.MainActivity
 import com.homecage.kiosk.admin.KioskPolicyManager
 import com.homecage.kiosk.R
@@ -148,7 +149,10 @@ class ScreenTimeWarningService : Service() {
 
     private fun checkScreenTime() {
         enforceHeadphoneVolumeLimit()
-        if (!hasUsageStatsAccess()) return
+        if (!hasUsageStatsAccess()) {
+            Log.e(TAG, "Usage access unavailable; app limits cannot be evaluated.")
+            return
+        }
 
         val usedMillis = getScreenUsableDurationToday()
         usedMillis?.let { ScreenTimeHistory.saveToday(this, it) }
@@ -163,6 +167,13 @@ class ScreenTimeWarningService : Service() {
         val remainingMillis = usedMillis?.let { effectiveLimitMillis - it }
         val globalLimitReached = limitMinutes > 0 && remainingMillis != null && remainingMillis <= 0L
 
+        Log.d(
+            TAG,
+            "Check: owner=" + policyManager.isDeviceOwner() + ", allowed=" + allowedPackages +
+                ", globalLimit=" + limitMinutes + ", globalUsed=" + (usedMillis ?: -1L) +
+                ", appUsageAvailable=" + (appDurations != null)
+        )
+
         // Compute individual app limits independently from the global screen-time cap.
         // If usage data is unavailable, keep the previous suspension state fail-safe.
         val appsOverTheirDailyLimit = appDurations?.let { durations ->
@@ -172,11 +183,23 @@ class ScreenTimeWarningService : Service() {
                     (durations[packageName] ?: 0L) >= appLimitMinutes * 60_000L
             }.toSet()
         }
+        allowedPackages.forEach { appPackage ->
+            val appLimit = preferences.getDailyAppLimitMinutes(appPackage)
+            val appUsed = appDurations?.get(appPackage)
+            Log.d(
+                TAG,
+                "App limit: package=" + appPackage + ", limitMinutes=" + appLimit +
+                    ", usedMillis=" + (appUsed ?: -1L) +
+                    ", reached=" + (appLimit > 0 && appUsed != null && appUsed >= appLimit * 60_000L)
+            )
+        }
+
         val packagesToSuspend = when {
             globalLimitReached -> allowedPackages
             appsOverTheirDailyLimit != null -> appsOverTheirDailyLimit
             else -> null
         }
+        Log.d(TAG, "Suspension target=" + (packagesToSuspend?.toString() ?: "UNCHANGED"))
         updateAllowedAppsSuspension(packagesToSuspend)
 
         if (limitMinutes <= 0 || remainingMillis == null) return
@@ -270,11 +293,19 @@ class ScreenTimeWarningService : Service() {
     private fun packageNameForHomey(): String = packageName
 
     private fun updateAllowedAppsSuspension(packagesToSuspend: Set<String>?) {
-        if (!policyManager.isDeviceOwner()) return
-        policyManager.updateAllowedAppsSuspension(
+        if (!policyManager.isDeviceOwner()) {
+            Log.e(TAG, "Cannot suspend apps: Homey is not device owner.")
+            return
+        }
+        val failures = policyManager.updateAllowedAppsSuspension(
             preferences.getAllowedPackages(),
             packagesToSuspend
         )
+        if (failures.isNotEmpty()) {
+            Log.e(TAG, "Android failed to change suspension state for: " + failures)
+        } else {
+            Log.d(TAG, "Android suspension update completed without reported failures.")
+        }
     }
 
     private fun currentDailyLimitMinutes(): Int {
@@ -355,6 +386,7 @@ class ScreenTimeWarningService : Service() {
                 .apply()
         }
 
+        private const val TAG = "HomeyScreenTime"
         private const val TRACKING_CHANNEL_ID = "screen_time_tracking"
         const val WARNING_CHANNEL_ID = "screen_time_warnings"
         const val TRACKING_NOTIFICATION_ID = 4100
