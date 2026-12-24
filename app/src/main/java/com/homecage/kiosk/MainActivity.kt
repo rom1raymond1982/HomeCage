@@ -590,19 +590,14 @@ class MainActivity : Activity() {
     }
 
     private fun confirmExtraTimeWithPin(minutes: Int) {
-        val pinInput = EditText(this).apply {
-            hint = "PIN parental"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
-            setSingleLine(true)
-        }
+        val pinField = pinInput("PIN parental")
         AlertDialog.Builder(this)
             .setTitle("Validation parentale")
             .setMessage("Saisis le PIN parental pour accorder $minutes minutes supplémentaires.")
-            .setView(pinInput)
+            .setView(pinField)
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Valider") { _, _ ->
-                val pin = pinInput.text.toString()
+                val pin = pinField.text.toString()
                 Thread {
                     val valid = runCatching { preferences.verifyPin(pin) }.getOrDefault(false)
                     runOnUiThread {
@@ -617,7 +612,7 @@ class MainActivity : Activity() {
                             return@runOnUiThread
                         }
                         ExtraTimeHistory.recordGrant(this, granted)
-                        policyManager.setAllowedAppsSuspended(preferences.getAllowedPackages(), false)
+                        // The background monitor recalculates both global and per-app limits.
                         Toast.makeText(this, "$granted minutes supplémentaires accordées.", Toast.LENGTH_LONG).show()
                         showLauncherScreen()
                     }
