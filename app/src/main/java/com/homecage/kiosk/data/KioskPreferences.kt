@@ -117,6 +117,24 @@ class KioskPreferences(private val context: Context) {
         return updated - current
     }
 
+    fun getExtraAppTimeMinutesToday(packageName: String): Int {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        if (preferences.getString(KEY_EXTRA_APP_TIME_DATE_PREFIX + packageName, null) != today) return 0
+        return preferences.getInt(KEY_EXTRA_APP_TIME_MINUTES_PREFIX + packageName, 0)
+    }
+
+    fun grantExtraAppTimeMinutes(packageName: String, minutes: Int): Int {
+        require(packageName.isNotBlank()) { "Package name is required" }
+        require(minutes in 1..120) { "Extra app time must be between 1 and 120 minutes" }
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val dateKey = KEY_EXTRA_APP_TIME_DATE_PREFIX + packageName
+        val minutesKey = KEY_EXTRA_APP_TIME_MINUTES_PREFIX + packageName
+        val current = if (preferences.getString(dateKey, null) == today) preferences.getInt(minutesKey, 0) else 0
+        val updated = (current + minutes).coerceAtMost(720)
+        preferences.edit().putString(dateKey, today).putInt(minutesKey, updated).apply()
+        return updated - current
+    }
+
     fun getDailyAppLimitMinutes(packageName: String): Int =
         preferences.getInt(KEY_APP_DAILY_LIMIT_PREFIX + packageName, 0)
 
@@ -214,6 +232,8 @@ class KioskPreferences(private val context: Context) {
         const val KEY_WEEKDAY_SCREEN_LIMIT_MINUTES = "weekday_screen_limit_minutes"
         const val KEY_WEEKEND_SCREEN_LIMIT_MINUTES = "weekend_screen_limit_minutes"
         const val KEY_APP_DAILY_LIMIT_PREFIX = "app_daily_limit_minutes_"
+        const val KEY_EXTRA_APP_TIME_DATE_PREFIX = "extra_app_time_date_"
+        const val KEY_EXTRA_APP_TIME_MINUTES_PREFIX = "extra_app_time_minutes_"
         const val KEY_EXTRA_TIME_DATE = "extra_time_date"
         const val KEY_EXTRA_TIME_MINUTES = "extra_time_minutes"
         const val ADMIN_SESSION_DURATION_MS = 5 * 60 * 1000L
