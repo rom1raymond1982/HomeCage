@@ -15,6 +15,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import com.homecage.kiosk.MainActivity
 import com.homecage.kiosk.admin.KioskPolicyManager
@@ -37,6 +39,8 @@ class ScreenTimeWarningService : Service() {
     private lateinit var notificationManager: NotificationManager
     private lateinit var audioManager: AudioManager
     private val emailExecutor = Executors.newSingleThreadExecutor()
+    private var lastPlaybackCheckElapsedRealtime = 0L
+    private var wasDeezerPlayingWithScreenOff = false
     private val emailSendInFlight = AtomicBoolean(false)
 
     private val checkRunnable = object : Runnable {
@@ -150,6 +154,27 @@ class ScreenTimeWarningService : Service() {
         }
     }
 
+    private fun updateDeezerBackgroundPlayback(allowedPackages: Set<String>) {
+        val now = SystemClock.elapsedRealtime()
+        val powerManager = getSystemService(PowerManager::class.java)
+        val screenIsOff = powerManager != null && !powerManager.isInteractive
+        val deezerPackage = listOf("deezer.android.app", "com.deezer.android.app")
+            .firstOrNull { it in allowedPackages }
+        val isPlayingInBackground =
+            screenIsOff && deezerPackage != null && audioManager.isMusicActive
+
+        if (lastPlaybackCheckElapsedRealtime > 0L &&
+            wasDeezerPlayingWithScreenOff &&
+            deezerPackage != null
+        ) {
+            val elapsed = (now - lastPlaybackCheckElapsedRealtime)
+                .coerceIn(0L, CHECK_INTERVAL_MS * 2)
+            ScreenTimeUsage.addDeezerBackgroundPlaybackMillis(this, deezerPackage, elapsed)
+        }
+        lastPlaybackCheckElapsedRealtime = now
+        wasDeezerPlayingWithScreenOff = isPlayingInBackground
+    }
+
     private fun checkScreenTime() {
         enforceHeadphoneVolumeLimit()
         if (!hasUsageStatsAccess()) {
@@ -157,13 +182,14 @@ class ScreenTimeWarningService : Service() {
             return
         }
 
+        val allowedPackages = preferences.getAllowedPackages()
+        updateDeezerBackgroundPlayback(allowedPackages)
         val usedMillis = getScreenUsableDurationToday()
         usedMillis?.let { ScreenTimeHistory.saveToday(this, it) }
         val appDurations = ScreenTimeUsage.getAppForegroundDurationsToday(this)
         appDurations?.let { ScreenTimeHistory.saveTodayAppDurations(this, it) }
         if (usedMillis != null) maybeSendDailyEmailReport(usedMillis, appDurations)
 
-        val allowedPackages = preferences.getAllowedPackages()
         val limitMinutes = currentDailyLimitMinutes()
         val effectiveLimitMillis =
             limitMinutes * 60_000L + preferences.getExtraTimeMinutesToday() * 60_000L
@@ -420,7 +446,7 @@ class ScreenTimeWarningService : Service() {
         const val TEN_MINUTE_NOTIFICATION_ID = 4101
         const val TWO_MINUTE_NOTIFICATION_ID = 4102
         const val EXPIRED_NOTIFICATION_ID = 4103
-        const val CHECK_INTERVAL_MS = 30_000L
+        const val CHECK_INTERVAL_MS = 10_000L
         const val VOLUME_CHECK_INTERVAL_MS = 1_000L
         const val TEN_MINUTES_MS = 10 * 60_000L
         const val TWO_MINUTES_MS = 2 * 60_000L
