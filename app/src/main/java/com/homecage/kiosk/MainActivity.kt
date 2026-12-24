@@ -211,6 +211,14 @@ class MainActivity : Activity() {
             content.addView(screenTimeExceededCard(), matchWrapParams(top = 14))
         }
 
+        val appsOverDailyLimit = getAppsOverDailyLimit()
+        if (appsOverDailyLimit.isNotEmpty()) {
+            content.addView(
+                appTimeLimitExceededCard(appsOverDailyLimit),
+                matchWrapParams(top = 14)
+            )
+        }
+
         val launcherScroll = ScrollView(this).apply {
             isFillViewport = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -251,6 +259,57 @@ class MainActivity : Activity() {
             addView(adminActionButton("Demander du temps supplémentaire") {
                 showExtraTimeDurationDialog()
             }, matchWrapParams())
+        }
+
+    private fun getAppsOverDailyLimit(): List<String> {
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val state = getSharedPreferences(
+            ScreenTimeWarningService.APP_LIMIT_STATE_PREFS,
+            Context.MODE_PRIVATE
+        )
+        if (state.getString(ScreenTimeWarningService.APP_LIMIT_REACHED_DATE, null) != todayKey) {
+            return emptyList()
+        }
+        return state.getStringSet(
+            ScreenTimeWarningService.APP_LIMIT_REACHED_PACKAGES,
+            emptySet()
+        ).orEmpty().toList()
+    }
+
+    private fun appTimeLimitExceededCard(packageNames: List<String>): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBackground(
+                HomeCageColors.CardRaised,
+                HomeCageColors.WarningRed,
+                radiusDp = 20,
+                strokeDp = 2
+            )
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+
+            addView(TextView(this@MainActivity).apply {
+                text = "Temps autorisé atteint"
+                textSize = 20f
+                setTextColor(HomeCageColors.WarningRed)
+                typeface = Typeface.DEFAULT_BOLD
+            }, matchWrapParams(bottom = 8))
+
+            val appNames = packageNames.map { packageName ->
+                runCatching {
+                    val appInfo = packageManager.getApplicationInfo(packageName, 0)
+                    packageManager.getApplicationLabel(appInfo).toString()
+                }.getOrDefault(packageName)
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = if (appNames.size == 1) {
+                    "La limite quotidienne de ${appNames.first()} est atteinte. Cette application a été verrouillée jusqu'à demain."
+                } else {
+                    "Les limites quotidiennes de ${appNames.joinToString(", ")} sont atteintes. Ces applications ont été verrouillées jusqu'à demain."
+                }
+                textSize = 14f
+                setTextColor(HomeCageColors.TextPrimary)
+                setLineSpacing(dp(2).toFloat(), 1.0f)
+            })
         }
 
     private fun playerTile(
