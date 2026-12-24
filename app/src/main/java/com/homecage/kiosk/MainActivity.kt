@@ -714,7 +714,10 @@ class MainActivity : Activity() {
         }
         val serviceIntent = Intent(this, ScreenTimeWarningService::class.java)
 
-        if (limit <= 0 && !EmailReportSettings.isConfigured(this)) {
+        val hasAppLimits = preferences.getAllowedPackages().any { packageName ->
+            preferences.getDailyAppLimitMinutes(packageName) > 0
+        }
+        if (limit <= 0 && !hasAppLimits && !EmailReportSettings.isConfigured(this)) {
             stopService(serviceIntent)
             return
         }
@@ -2160,10 +2163,19 @@ class MainActivity : Activity() {
     private fun pinInput(hintText: String): EditText =
         EditText(this).apply {
             hint = hintText
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
+            inputType = InputType.TYPE_CLASS_NUMBER
+            transformationMethod = PinMaskTransformationMethod()
             maxLines = 1
         }
+
+    private class PinMaskTransformationMethod :
+        android.text.method.ReplacementTransformationMethod() {
+        override fun getOriginal(): CharArray =
+            charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')
+
+        override fun getReplacement(): CharArray =
+            CharArray(10) { '\u2022' }
+    }
 
     private fun textInput(hintText: String): EditText =
         EditText(this).apply {
