@@ -469,9 +469,6 @@ class MainActivity : Activity() {
         })
 
         setContentView(root)
-        // Reapply after the PIN fields are attached to the admin screen.
-        currentPin.post { currentPin.transformationMethod = PasswordTransformationMethod.getInstance() }
-        newPin.post { newPin.transformationMethod = PasswordTransformationMethod.getInstance() }
         enterImmersiveMode()
     }
 
@@ -571,10 +568,13 @@ class MainActivity : Activity() {
         } else {
             preferences.getWeekdayScreenLimitMinutes()
         }
-        if (limit <= 0) return false
-        val used = ScreenTimeUsage.getScreenUsableDurationToday(this) ?: return false
+        if (limit <= 0) {
+            clearGlobalLimitReachedState()
+            return false
+        }
+        val used = ScreenTimeUsage.getScreenUsableDurationToday(this)
         val effectiveLimit = (limit + preferences.getExtraTimeMinutesToday()) * 60_000L
-        val computedReached = used >= effectiveLimit
+        val computedReached = used != null && used >= effectiveLimit
         return computedReached || isGlobalLimitReachedStoredToday()
     }
 
@@ -1717,6 +1717,8 @@ class MainActivity : Activity() {
             }
             addView(button, matchWrapParams(top = 12))
         }
+        currentPin.post { currentPin.transformationMethod = PasswordTransformationMethod.getInstance() }
+        newPin.post { newPin.transformationMethod = PasswordTransformationMethod.getInstance() }
         return section(getString(R.string.section_admin_pin), container)
     }
 
@@ -2352,6 +2354,8 @@ class MainActivity : Activity() {
         const val ACTION_ACCESSIBILITY_DETAILS_SETTINGS = "android.settings.ACCESSIBILITY_DETAILS_SETTINGS"
         const val REQUEST_NOTIFICATION_PERMISSION = 7401
         const val STATUS_SEPARATOR = "\u00b7"
+        const val GLOBAL_LIMIT_STATE_PREFS = "screen_time_global_limit_state"
+        const val KEY_GLOBAL_LIMIT_REACHED_DATE = "global_limit_reached_date"
         val COLOR_BACKGROUND: Int = Color.rgb(255, 249, 243)
         val COLOR_SURFACE: Int = Color.rgb(255, 255, 255)
         val COLOR_TEXT: Int = Color.rgb(38, 50, 56)
