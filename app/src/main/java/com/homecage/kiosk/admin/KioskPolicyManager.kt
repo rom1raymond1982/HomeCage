@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import com.homecage.kiosk.R
 import com.homecage.kiosk.protection.KioskPackagePolicy
@@ -21,6 +22,10 @@ class KioskPolicyManager(private val context: Context) {
             ?: error("ActivityManager is not available")
     private val adminComponent =
         ComponentName(context, KioskDeviceAdminReceiver::class.java)
+
+    companion object {
+        private const val TAG = "HomeyAppSuspension"
+    }
 
     fun isDeviceOwner(): Boolean =
         devicePolicyManager.isDeviceOwnerApp(context.packageName)
@@ -103,17 +108,34 @@ class KioskPolicyManager(private val context: Context) {
         val toUnsuspend = (previouslySuspended - desired).toTypedArray()
         val toSuspend = (desired - previouslySuspended).toTypedArray()
 
+        Log.d(
+            TAG,
+            "Reconcile: allowed=" + allowed + ", previous=" + previouslySuspended +
+                ", target=" + desired + ", suspend=" + toSuspend.toList() +
+                ", unsuspend=" + toUnsuspend.toList()
+        )
+
         val failedToUnsuspend = if (toUnsuspend.isNotEmpty()) {
             runCatching {
                 devicePolicyManager.setPackagesSuspended(adminComponent, toUnsuspend, false).toSet()
+            }.onFailure {
+                Log.e(TAG, "Android threw while unsuspending " + toUnsuspend.toList(), it)
             }.getOrElse { toUnsuspend.toSet() }
         } else emptySet()
 
         val failedToSuspend = if (toSuspend.isNotEmpty()) {
             runCatching {
                 devicePolicyManager.setPackagesSuspended(adminComponent, toSuspend, true).toSet()
+            }.onFailure {
+                Log.e(TAG, "Android threw while suspending " + toSuspend.toList(), it)
             }.getOrElse { toSuspend.toSet() }
         } else emptySet()
+
+        Log.d(
+            TAG,
+            "Suspension result: failedSuspend=" + failedToSuspend +
+                ", failedUnsuspend=" + failedToUnsuspend
+        )
 
         val stillSuspended = (previouslySuspended intersect desired) +
             failedToUnsuspend +
