@@ -7,9 +7,11 @@ import android.app.usage.UsageEvents
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.BatteryManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +22,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
+import android.text.method.PasswordTransformationMethod
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
@@ -66,9 +69,11 @@ class MainActivity : Activity() {
     private var pinWorkInFlight = false
     private val clockHandler = Handler(Looper.getMainLooper())
     private var clockView: TextView? = null
+    private var batteryView: TextView? = null
     private val clockTick = object : Runnable {
         override fun run() {
             clockView?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            updateBatteryIndicator()
             clockHandler.postDelayed(this, 1000)
         }
     }
@@ -394,6 +399,8 @@ class MainActivity : Activity() {
             policyManager.startLockTaskIfReady(this)
         }
         dialog.show()
+        // Match the working Internet PIN flow: reapply after the dialog attaches the field.
+        input.transformationMethod = PasswordTransformationMethod.getInstance()
     }
 
     private fun showAdminScreen() {
@@ -462,6 +469,9 @@ class MainActivity : Activity() {
         })
 
         setContentView(root)
+        // Reapply after the PIN fields are attached to the admin screen.
+        currentPin.post { currentPin.transformationMethod = PasswordTransformationMethod.getInstance() }
+        newPin.post { newPin.transformationMethod = PasswordTransformationMethod.getInstance() }
         enterImmersiveMode()
     }
 
@@ -564,7 +574,21 @@ class MainActivity : Activity() {
         if (limit <= 0) return false
         val used = ScreenTimeUsage.getScreenUsableDurationToday(this) ?: return false
         val effectiveLimit = (limit + preferences.getExtraTimeMinutesToday()) * 60_000L
-        return used >= effectiveLimit
+        val computedReached = used >= effectiveLimit
+        return computedReached || isGlobalLimitReachedStoredToday()
+    }
+
+    private fun isGlobalLimitReachedStoredToday(): Boolean {
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        return getSharedPreferences(GLOBAL_LIMIT_STATE_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_GLOBAL_LIMIT_REACHED_DATE, null) == todayKey
+    }
+
+    private fun clearGlobalLimitReachedState() {
+        getSharedPreferences(GLOBAL_LIMIT_STATE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_GLOBAL_LIMIT_REACHED_DATE)
+            .apply()
     }
 
     private fun showExtraTimeDurationDialog() {
@@ -600,7 +624,7 @@ class MainActivity : Activity() {
 
     private fun confirmExtraTimeWithPin(minutes: Int) {
         val pinField = pinInput("PIN parental")
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Validation parentale")
             .setMessage("Saisis le PIN parental pour accorder $minutes minutes supplémentaires.")
             .setView(pinField)
@@ -621,13 +645,17 @@ class MainActivity : Activity() {
                             return@runOnUiThread
                         }
                         ExtraTimeHistory.recordGrant(this, granted)
+                        clearGlobalLimitReachedState()
                         // The background monitor recalculates both global and per-app limits.
                         Toast.makeText(this, "$granted minutes supplémentaires accordées.", Toast.LENGTH_LONG).show()
                         showLauncherScreen()
                     }
                 }.start()
             }
-            .show()
+            .create()
+        dialog.show()
+        // Same post-attachment masking used by the already-working Internet PIN dialog.
+        pinField.transformationMethod = PasswordTransformationMethod.getInstance()
     }
 
     private fun launchApp(app: LaunchableApp) {
@@ -1845,8 +1873,33 @@ class MainActivity : Activity() {
         clockColumn.addView(date)
         layout.addView(clockColumn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        batteryView = TextView(this).apply {
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(HomeCageColors.TextPrimary)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = roundedBackground(HomeCageColors.CardRaised, HomeCageColors.Border, radiusDp = 16)
+            maxLines = 1
+        }
+        updateBatteryIndicator()
+        layout.addView(batteryView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(8)
+        })
         layout.addView(adminPillButton(onAdminClick))
         return layout
+    }
+
+    private fun updateBatteryIndicator() {
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level < 0 || scale <= 0) return
+        val percent = (level * 100f / scale).roundToInt()
+        val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        batteryView?.text = (if (charging) "⚡ " else "🔋 ") + "$percent %"
     }
 
     private fun adminPillButton(onClick: () -> Unit): View =
@@ -2175,8 +2228,10 @@ class MainActivity : Activity() {
             // Use Android's password variation as well as an explicit password
             // transformation; numeric-only input is retained without exposing digits.
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
-            maxLines = 1
+            transformationMethod = PasswordTransformationMethod.getInstance()
+            setSingleLine(true)
+            // post() reapplies masking once the EditText is attached, as in the browser PIN dialog.
+            post { transformationMethod = PasswordTransformationMethod.getInstance() }
         }
 
     private fun textInput(hintText: String): EditText =
