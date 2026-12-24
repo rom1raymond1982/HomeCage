@@ -64,6 +64,13 @@ object ScreenTimeHistory {
         editor.apply()
     }
 
+    fun clearAll(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+    }
+
     fun getRecentAppTotals(context: Context, days: Int = 7): Map<String, Long> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val totals = mutableMapOf<String, Long>()
