@@ -309,8 +309,104 @@ class MainActivity : Activity() {
                 textSize = 14f
                 setTextColor(HomeCageColors.TextPrimary)
                 setLineSpacing(dp(2).toFloat(), 1.0f)
-            })
+            }, matchWrapParams(bottom = 10))
+
+            packageNames.forEach { packageName ->
+                val appName = runCatching {
+                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+                }.getOrDefault(packageName)
+                addView(adminActionButton("Ajouter du temps pour $appName") {
+                    showAppExtraTimeDurationDialog(packageName, appName)
+                }, matchWrapParams(top = 4))
+            }
         }
+
+    private fun showAppExtraTimeDurationDialog(packageName: String, appName: String) {
+        if (!policyManager.isDeviceOwner()) {
+            Toast.makeText(this, "Le blocage effectif nécessite le mode Device Owner.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val choices = arrayOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "Autre durée…")
+        AlertDialog.Builder(this)
+            .setTitle("Temps supplémentaire · $appName")
+            .setItems(choices) { _, which ->
+                if (which == choices.lastIndex) {
+                    val durationInput = EditText(this).apply {
+                        hint = "Durée en minutes (1 à 120)"
+                        inputType = InputType.TYPE_CLASS_NUMBER
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Durée personnalisée")
+                        .setView(durationInput)
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Continuer") { _, _ ->
+                            val minutes = durationInput.text.toString().toIntOrNull()
+                            if (minutes == null || minutes !in 1..120) {
+                                Toast.makeText(this, "Saisis une durée entre 1 et 120 minutes.", Toast.LENGTH_LONG).show()
+                            } else confirmAppExtraTimeWithPin(packageName, appName, minutes)
+                        }
+                        .show()
+                } else {
+                    confirmAppExtraTimeWithPin(packageName, appName, listOf(15, 30, 45, 60)[which])
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun confirmAppExtraTimeWithPin(packageName: String, appName: String, minutes: Int) {
+        val pinField = pinInput("PIN parental")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Validation parentale")
+            .setMessage("Saisis le PIN parental pour accorder $minutes minutes supplémentaires à $appName.")
+            .setView(pinField)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Valider") { _, _ ->
+                val pin = pinField.text.toString()
+                Thread {
+                    val valid = runCatching { preferences.verifyPin(pin) }.getOrDefault(false)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (!valid) {
+                            Toast.makeText(this, "PIN incorrect.", Toast.LENGTH_LONG).show()
+                            return@runOnUiThread
+                        }
+                        val granted = runCatching {
+                            preferences.grantExtraAppTimeMinutes(packageName, minutes)
+                        }.getOrDefault(0)
+                        if (granted <= 0) {
+                            Toast.makeText(this, "Le plafond de temps supplémentaire pour cette application est atteint.", Toast.LENGTH_LONG).show()
+                            return@runOnUiThread
+                        }
+                        val state = getSharedPreferences(
+                            ScreenTimeWarningService.APP_LIMIT_STATE_PREFS,
+                            Context.MODE_PRIVATE
+                        )
+                        val remainingPackages = state.getStringSet(
+                            ScreenTimeWarningService.APP_LIMIT_REACHED_PACKAGES,
+                            emptySet()
+                        ).orEmpty().toMutableSet().apply { remove(packageName) }
+                        state.edit()
+                            .putStringSet(ScreenTimeWarningService.APP_LIMIT_REACHED_PACKAGES, remainingPackages)
+                            .apply()
+
+                        ensureScreenTimeWarningMonitoring()
+                        val serviceIntent = Intent(this, ScreenTimeWarningService::class.java)
+                        runCatching {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                            else startService(serviceIntent)
+                        }
+                        Toast.makeText(this, "$granted minutes supplémentaires accordées à $appName.", Toast.LENGTH_LONG).show()
+                        clockHandler.postDelayed({
+                            if (!isFinishing && currentScreen == Screen.LAUNCHER) showLauncherScreen()
+                        }, 1_000L)
+                    }
+                }.start()
+            }
+            .create()
+        dialog.show()
+        pinField.transformationMethod = PasswordTransformationMethod.getInstance()
+    }
 
     private fun playerTile(
         symbol: String,
